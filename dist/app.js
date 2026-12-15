@@ -3,11 +3,34 @@
 const $ = selector => document.querySelector(selector);
 const icons = {
   overview: 0xe464, list: 0xe2f2, upload: 0xe4c0, bank: 0xe0b4, banknote: 0xe588,
-  receipt: 0xe3ec, chart: 0xe150, coffee: 0xe1c2, food: 0xe262, bag: 0xe416,
-  grocery: 0xe470, train: 0xe496, bill: 0xe2de, transfer: 0xe0a0, file: 0xeb1c,
+  receipt: 0xe3ec, chart: 0xe150, file: 0xeb1c,
   search: 0xe30c, info: 0xe2ce, check: 0xe182
 };
 const icon = name => '<i class="icon" aria-hidden="true">&#' + icons[name] + ';</i>';
+// The category artwork is a four-column sprite ordered left to right.
+const categoryArtwork = [
+  "lunch", "dinner", "snacks", "dining",
+  "groceries", "transport", "shopping", "bills",
+  "entertainment", "health", "other", "income",
+  "transfers", "travel", "home", "gifts"
+];
+const categoryAliases = new Map([
+  ["breakfast", "lunch"], ["coffee", "snacks"], ["food and drinks", "dining"], ["food drinks", "dining"],
+  ["restaurants", "dining"], ["supermarket", "groceries"], ["public transport", "transport"],
+  ["utilities", "bills"], ["subscriptions", "bills"], ["healthcare", "health"], ["health care", "health"], ["salary", "income"],
+  ["transfer", "transfers"], ["holidays", "travel"], ["vacation", "travel"], ["housing", "home"],
+  ["rent", "home"], ["gifts and donations", "gifts"], ["gifts donations", "gifts"], ["donations", "gifts"]
+]);
+
+function categoryArt(category) {
+  const normalized = Ledger.normalize(category);
+  const match = categoryArtwork.indexOf(categoryAliases.get(normalized) || normalized);
+  const index = match < 0 ? categoryArtwork.indexOf("other") : match;
+  const x = (index % 4) * 100 / 3;
+  const y = Math.floor(index / 4) * 100 / 3;
+  return '<span aria-hidden="true" class="category-art" style="--tile-x:' + x + '%;--tile-y:' + y + '%"></span>';
+}
+
 const escape = value => String(value ?? "").replace(/[&<>"']/g, char => (
   { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]
 ));
@@ -175,7 +198,8 @@ function overview(stats) {
     ? '<div class="donut" style="--donut:conic-gradient(' + stops.join(",") + ')" aria-hidden="true"><div class="donut-center"><strong>' +
       stats.categories.length + '</strong><span>' + (stats.categories.length === 1 ? "Category" : "Categories") +
       '</span></div></div><ul class="categories">' + categories.map(([category, cents], index) =>
-        '<li><span class="category-dot" style="--category-color:' + chartColors[index] + '"></span><span title="' +
+        '<li><span class="category-symbol" aria-hidden="true">' + categoryArt(category) +
+        '<span class="category-dot" style="--category-color:' + chartColors[index] + '"></span></span><span title="' +
         escape(category) + '">' + escape(category) + '</span><strong>' + money(cents) + '</strong></li>'
       ).join("") + '</ul>'
     : '<p class="chart-empty">Categories will appear here after an import.</p>';
@@ -306,15 +330,6 @@ function setUpChart(stats) {
   draw();
 }
 
-function iconFor(entry) {
-  if (entry.type === "transfer") return "transfer";
-  if (entry.type === "income") return "banknote";
-  return {
-    Lunch: "food", Dinner: "food", Dining: "food", Snacks: "coffee", Groceries: "grocery",
-    Transport: "train", Shopping: "bag", Bills: "bill"
-  }[entry.category] || "receipt";
-}
-
 function emptyTransactions(filtered = false) {
   const title = filtered ? "No matching transactions" : "No transactions this month";
   const info = filtered ? "Try another search or category." : "Import a Spendee export or bank statement to get started.";
@@ -327,7 +342,7 @@ function emptyTransactions(filtered = false) {
 function table(entries) {
   const rows = entries.map(entry => {
     const text = entry.type === "expense" ? "−" + money(entry.cents) : entry.type === "income" ? "+" + money(entry.cents) : money(entry.cents);
-    return '<tr><td><span class="transaction-merchant"><span class="transaction-icon">' + icon(iconFor(entry)) + '</span>' +
+    return '<tr><td><span class="transaction-merchant"><span class="transaction-icon">' + categoryArt(entry.category) + '</span>' +
       escape(entry.merchant) + '</span></td><td class="date-cell"><time datetime="' + entry.date + '">' + formatDate(entry.date) +
       '</time></td><td class="account-cell">' + escape(entry.account) + '</td><td><button type="button" class="category-chip" data-edit="' +
       escape(entry.id) + '" aria-label="Edit ' + escape(entry.merchant) + ' category, ' + escape(entry.category) +
@@ -560,6 +575,7 @@ function openEdit(id) {
       ? '<label class="check-field"><input id="remember-category" type="checkbox" checked>Remember this category for future purchases from this merchant</label>'
       : '<p class="form-hint">This change applies to sample data.</p>') + '</div>';
   $("#edit-category").value = entry.category;
+  $("#edit-category-art").innerHTML = categoryArt(entry.category);
   $("#edit-dialog").showModal();
 }
 
@@ -638,6 +654,7 @@ document.addEventListener("change", event => {
     pageCount = 1;
     updateFilteredTable();
   }
+  if (target.id === "edit-category") $("#edit-category-art").innerHTML = categoryArt(target.value);
   if (target.id === "import-file") selectFile(target.files[0]);
   if (target.id === "import-date-order") {
     importDraft.order = target.value;

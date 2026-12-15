@@ -78,16 +78,18 @@ h1{font-size:clamp(2rem,3.2vw,2.63rem);font-weight:720;letter-spacing:-.064em;li
 .chart-frame{height:179px;position:relative}
 #spending-chart{width:100%;height:100%;display:block;touch-action:pan-y}
 .chart-tooltip{pointer-events:none;position:absolute;z-index:1;white-space:nowrap;background:#193777;color:#fff;box-shadow:0 2px 7px #10234e26;border-radius:7px;padding:6px 9px;font-size:.77rem;transform:translateX(-50%)}
-.category-inner{height:179px;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px}
+.category-inner{height:179px;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
 .donut{width:clamp(94px,9.75vw,132px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:var(--donut,#e6efff)}
 .donut-center{display:grid;place-content:center;text-align:center;width:68%;height:68%;border-radius:50%;background:white}
 .donut-center strong{font-size:1.38rem;letter-spacing:-.055em;line-height:1.05}
 .donut-center span{color:var(--muted);font-size:.69rem;margin-top:3px}
-.categories{display:grid;gap:10px;list-style:none;padding:0;margin:0;min-width:0}
-.categories li{display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:7px;font-size:.81rem;color:var(--muted);white-space:nowrap}
-.categories li span:nth-child(2){overflow:hidden;text-overflow:ellipsis}
+.categories{display:grid;gap:3px;list-style:none;padding:0;margin:0;min-width:0}
+.categories li{display:grid;grid-template-columns:27px minmax(0,1fr) auto;align-items:center;gap:6px;font-size:.81rem;color:var(--muted);white-space:nowrap}
+.categories li>span:nth-child(2){overflow:hidden;text-overflow:ellipsis}
 .categories strong{color:var(--ink);font-size:.8rem;font-variant-numeric:tabular-nums;font-weight:620}
-.category-dot{width:8px;height:8px;border-radius:50%;background:var(--category-color)}
+.category-art{display:block;flex:none;width:var(--art-size,34px);height:var(--art-size,34px);background:url(category-icons.webp) var(--tile-x) var(--tile-y)/400% 400% no-repeat}
+.category-symbol{position:relative;--art-size:27px}
+.category-dot{position:absolute;right:0;bottom:0;width:8px;height:8px;border:1px solid white;border-radius:50%;background:var(--category-color)}
 .chart-empty{height:100%;display:grid;place-items:center;color:var(--muted);font-size:.9rem;text-align:center}
 .category-inner .chart-empty{grid-column:1/-1}
 .transactions-panel .panel-heading{padding:16px 19px 0;margin-bottom:13px}
@@ -103,7 +105,8 @@ td{height:56px}
 td:first-child{min-width:180px}
 .transaction-merchant{display:flex;align-items:center;gap:9px;font-weight:620;overflow-wrap:anywhere}
 .transaction-icon,.import-icon{display:grid;place-items:center;width:31px;height:31px;border-radius:8px;background:var(--soft);color:var(--blue);flex:none}
-.transaction-icon .icon,.import-icon .icon{font-size:1rem}
+.transaction-icon{width:36px;height:36px;border-radius:10px}
+.import-icon .icon{font-size:1rem}
 .date-cell,.account-cell{color:var(--muted);white-space:nowrap}
 .amount-cell{white-space:nowrap;font-weight:640;font-variant-numeric:tabular-nums}
 .amount-income{color:var(--blue)}
@@ -216,14 +219,14 @@ td:first-child{min-width:180px}
  .chart-frame{height:171px}
  .category-inner{height:auto;min-height:120px;padding:1px 4px 6px;grid-template-columns:auto 1fr;gap:18px}
  .donut{width:106px}
- .categories{gap:8px}
+ .categories{gap:3px}
  .transactions-panel .panel-heading{padding:12px 12px 0}
  th,td{padding:8px 9px}
  th:first-child,td:first-child{padding-left:12px;min-width:118px}
  th:last-child,td:last-child{padding-right:12px}
  .account-cell,.account-head{display:none}
- .transaction-icon{display:none}
- .transaction-merchant{font-size:.83rem}
+ .transaction-icon{width:27px;height:27px;border-radius:7px;--art-size:27px}
+ .transaction-merchant{font-size:.83rem;gap:5px}
  .date-cell{font-size:.77rem}
  .category-chip{padding:3px 5px;font-size:.7rem;max-width:88px}
  .amount-cell{font-size:.83rem}
