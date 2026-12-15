@@ -58,7 +58,10 @@ async function asset(request, env, pathname) {
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  if (pathname.endsWith(".html")) response.headers.set("Cache-Control", "no-store");
+  if (pathname.endsWith(".html")) {
+    response.headers.set("Cache-Control", "no-store");
+    if (env.WORKER_VERSION?.id) response.headers.set("X-DuitLedger-Version", env.WORKER_VERSION.id);
+  }
   return response;
 }
 

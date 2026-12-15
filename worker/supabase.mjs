@@ -50,7 +50,10 @@ export async function sb(env, path, { method = "GET", data, access, admin = fals
       method, headers, body: data === undefined ? undefined : JSON.stringify(data),
       signal: AbortSignal.timeout(15000), redirect: "manual"
     });
-  } catch {
+  } catch (error) {
+    // Never log credentials, URLs, request bodies or provider error messages.
+    const reason = ["TypeError", "TimeoutError", "AbortError"].includes(error?.name) ? error.name : "NetworkError";
+    console.error("Supabase request failed", { reason, version: env.WORKER_VERSION?.id });
     throw new HttpError("Supabase is temporarily unreachable.", 502);
   }
   const payload = response.status === 204 ? null : await response.json().catch(() => null);

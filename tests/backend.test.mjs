@@ -233,3 +233,15 @@ test("signup refuses redirects without forwarding credentials", async t => {
   assert.equal(response.ok, false);
   assert.equal(response.headers.has("Set-Cookie"), false);
 });
+
+test("the account pages identify the active Cloudflare deployment", async () => {
+  const env = {
+    WORKER_VERSION: { id: "version-id" },
+    ASSETS: { fetch: async () => new Response("account page") }
+  };
+  for (const route of ["/login", "/signup"]) {
+    const response = await worker.fetch(new Request(site + route), env);
+    assert.equal(response.headers.get("X-DuitLedger-Version"), "version-id");
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+  }
+});
