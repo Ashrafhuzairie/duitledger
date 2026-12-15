@@ -248,7 +248,7 @@ td:first-child{min-width:180px}
  .nav{
   position:fixed;z-index:5;left:50%;bottom:max(12px,env(safe-area-inset-bottom));
   width:min(411px,calc(100% - 28px));transform:translateX(-50%);
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:5px;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:5px;
   border:1px solid var(--glass-edge);border-radius:24px;background:var(--glass-chrome);box-shadow:var(--chrome-shadow);
  }
  .nav a{display:grid;gap:4px;justify-items:center;align-content:center;min-height:48px;padding:5px 3px;font-size:.75rem;line-height:1.1;border-radius:18px}
@@ -390,3 +390,14 @@ td:first-child{min-width:180px}
 .telegram-files li{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:8px 0;border-top:1px solid var(--line)}
 .telegram-files li span{min-width:0;overflow-wrap:anywhere;font-size:.9rem;font-weight:600}
 .telegram-files li small{flex:none;color:var(--muted);font-size:.78rem}
+
+.auth-shell{display:grid;place-items:center;min-height:100dvh;padding:18px}
+.auth-panel{width:min(100%,440px);padding:clamp(20px,5vw,34px);display:grid;gap:18px}
+.auth-panel .brand{margin:0}
+.auth-panel h1{font-size:clamp(1.8rem,7vw,2.45rem)}
+.auth-panel .form-grid{gap:14px}
+.auth-panel .button{min-height:45px;border-radius:13px}
+.account-panel{max-width:620px;padding:20px;display:grid;gap:12px}
+.account-panel .form-hint{overflow-wrap:anywhere}
+.account-panel .button{justify-self:start}
+@media(max-width:380px){.nav a{font-size:.67rem}}

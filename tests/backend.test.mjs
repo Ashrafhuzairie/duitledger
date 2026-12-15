@@ -1,0 +1,182 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import worker from "../worker/cloudflare.mjs";
+
+const site = "https://duitledger.test";
+const alice = "6beb5ae6-a1c8-40e5-9c19-e93f974ada1e";
+const bob = "ec1ef4bd-f153-40c3-b2f9-6f67611ebe92";
+const botToken = ["123456789", "test".repeat(8)].join(":");
+const encryptedKey = "ab".repeat(32);
+const empty = { started: false, entries: [], history: [], rules: {} };
+
+test("signup, private ledger, and paired Telegram delivery", async t => {
+  let connection;
+  let telegramURL;
+  let webhookSecret;
+  let authenticationCalls = 0;
+  const ledgers = new Map();
+  const documents = [];
+  const env = {
+    SUPABASE_URL: "https://supabase.test", SUPABASE_PUBLISHABLE_KEY: "test-public",
+    SUPABASE_SERVICE_ROLE_KEY: "test-secret", TELEGRAM_ENCRYPTION_KEY: encryptedKey,
+    ASSETS: { fetch: async request => new Response("asset " + new URL(request.url).pathname) }
+  };
+  t.mock.method(globalThis, "fetch", async (input, options) => {
+    const url = new URL(input);
+    const data = options.body ? JSON.parse(options.body) : null;
+    if (url.host === "api.telegram.org") {
+      const method = url.pathname.split("/").pop();
+      if (method === "getMe") return Response.json({ ok: true, result: { id: 123456789, is_bot: true, username: "DuitLedgerTestBot" } });
+      if (method === "getWebhookInfo") return Response.json({ ok: true, result: { url: telegramURL || "" } });
+      if (method === "setWebhook") {
+        telegramURL = data.url;
+        webhookSecret = data.secret_token;
+        return Response.json({ ok: true, result: true });
+      }
+      if (method === "getFile" && data.file_id === "file-1") return Response.json({ ok: true, result: { file_path: "documents/file_1.pdf", file_size: 18 } });
+      if (url.pathname.startsWith("/file/")) return new Response("%PDF-mock");
+      throw new Error("Unexpected Telegram path");
+    }
+    assert.equal(url.host, "supabase.test");
+
+    if (url.pathname === "/auth/v1/signup") {
+      authenticationCalls++;
+      assert.equal(data.email, "alice@example.test");
+      return Response.json({ id: alice });
+    }
+    if (url.pathname === "/auth/v1/token") return Response.json({
+      user: { id: alice, email: "alice@example.test" }, access_token: alice, refresh_token: "test-refresh", expires_in: 3600
+    });
+    if (url.pathname === "/auth/v1/user") return Response.json({
+      id: options.headers.Authorization.slice(7), email: "alice@example.test"
+    });
+    if (url.pathname === "/rest/v1/ledgers") {
+      const record = ledgers.get(options.headers.Authorization.slice(7));
+      return Response.json(record ? [record] : []);
+    }
+    if (url.pathname === "/rest/v1/rpc/save_own_ledger") {
+      const id = options.headers.Authorization.slice(7);
+      const revision = ledgers.get(id)?.revision ?? 0;
+      if (data.expected_revision !== revision) return Response.json({ code: "PT409" }, { status: 409 });
+      ledgers.set(id, { revision: revision + 1, data: data.next_data });
+      return Response.json([{ revision: revision + 1 }]);
+    }
+    assert.equal(options.headers.apikey, "test-secret");
+    if (url.pathname === "/rest/v1/telegram_connections") {
+      if (options.method === "POST") {
+        connection = { ...data, telegram_user_id: null, webhook_ready: false };
+        return Response.json([connection]);
+      }
+      if (options.method === "PATCH") return Response.json([Object.assign(connection, data)]);
+      const visible = connection && (url.searchParams.get("id") === "eq." + connection.id ||
+        url.searchParams.get("user_id") === "eq." + connection.user_id);
+      return Response.json(visible ? [connection] : []);
+    }
+    if (url.pathname === "/rest/v1/telegram_documents") {
+      if (options.method === "POST") {
+        if (documents.some(document => document.message_id === data.message_id)) return Response.json([]);
+        const row = { id: crypto.randomUUID(), received_at: new Date().toISOString(), ...data };
+        documents.push(row);
+        return Response.json([row]);
+      }
+      const rows = documents.filter(doc => url.searchParams.get("connection_id") === "eq." + doc.connection_id &&
+        (!url.searchParams.has("id") || url.searchParams.get("id") === "eq." + doc.id));
+      return Response.json(rows);
+    }
+    throw new Error("Unexpected Supabase path " + url.pathname);
+  });
+
+  function request(path, { method = "GET", data, auth, extra = {} } = {}) {
+    const headers = new Headers(extra);
+    if (auth) {
+      headers.set("Cookie", "__Host-duitledger-access=" + auth);
+      if (!headers.has("X-DuitLedger-Account")) headers.set("X-DuitLedger-Account", auth);
+    }
+    if (data !== undefined) headers.set("Content-Type", "application/json");
+    if (method !== "GET" && !headers.has("Origin")) headers.set("Origin", site);
+    return worker.fetch(new Request(site + path, {
+      method, headers, body: data === undefined ? undefined : JSON.stringify(data)
+    }), env);
+  }
+
+  assert.equal((await request("/")).headers.get("Location"), "/login");
+  assert.equal(await (await request("/signup")).text(), "asset /auth.html");
+  assert.equal((await request("/api/ledger")).status, 401);
+  const credentials = { email: "alice@example.test", password: "test-pass-123" };
+  assert.equal((await request("/api/auth/signup", { method: "POST", data: credentials, extra: { Origin: "https://other.test" } })).status, 403);
+  assert.equal((await (await request("/api/auth/signup", { method: "POST", data: credentials })).json()).checkEmail, true);
+  assert.equal(authenticationCalls, 1);
+  const logIn = await request("/api/auth/login", { method: "POST", data: credentials });
+  assert.match(logIn.headers.get("Set-Cookie"), /HttpOnly/);
+  assert.equal(await (await request("/", { auth: alice })).text(), "asset /index.html");
+  const write = { method: "PUT", auth: alice, data: { revision: 0, data: { ...empty, started: true } } };
+  assert.equal((await request("/api/ledger", { ...write, auth: bob, extra: { "X-DuitLedger-Account": alice } })).status, 412);
+  assert.equal((await request("/api/ledger", write)).status, 200);
+  assert.equal((await request("/api/ledger", write)).status, 409);
+  assert.equal((await (await request("/api/ledger", { auth: bob })).json()).data.started, false);
+
+  const bot = await (await request("/api/telegram/connect", { method: "POST", auth: alice, data: { token: botToken } })).json();
+  assert.equal(bot.ready, true);
+  assert.equal(bot.paired, false);
+  assert.ok(!JSON.stringify(connection).includes(botToken));
+  const path = new URL(telegramURL).pathname;
+  const hook = data => request(path, { method: "POST", data, extra: { "X-Telegram-Bot-Api-Secret-Token": webhookSecret } });
+  assert.equal((await request(path, { method: "POST", data: {} })).status, 404);
+  const owner = 507;
+  const message = { from: { id: owner }, chat: { id: owner, type: "private" }, message_id: 76 };
+  const start = new URL(bot.pairingLink).searchParams.get("start");
+  assert.equal((await (await hook({ message: { ...message, text: "/start invalid" } })).json()).ok, true);
+  assert.match((await (await hook({ message: { ...message, text: "/start " + start } })).json()).text, /Linked/);
+  const document = { file_id: "file-1", file_name: "CIMB.pdf", file_size: 18 };
+  await hook({ message: { ...message, from: { id: 999 }, document } });
+  assert.equal(documents.length, 0);
+  await hook({ message: { ...message, document } });
+  await hook({ message: { ...message, document } });
+  assert.equal(documents.length, 1);
+  const file = { method: "POST", data: { ticket: documents[0].id } };
+  assert.equal((await request("/api/telegram/file", { ...file, auth: bob })).status, 409);
+  assert.equal(await (await request("/api/telegram/file", { ...file, auth: alice })).text(), "%PDF-mock");
+});
+
+test("confirmation links, refresh rotation and sign-out", async t => {
+  const env = { SUPABASE_URL: "https://supabase.test", SUPABASE_PUBLISHABLE_KEY: "test-public" };
+  const tokens = { user: { id: alice }, access_token: "new-access", refresh_token: "new-refresh", expires_in: 3600 };
+  const request = (path, options = {}) => worker.fetch(new Request(site + path, options), env);
+  let loggedOut = false;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url.host, "supabase.test");
+    if (url.pathname === "/auth/v1/verify") {
+      assert.deepEqual(JSON.parse(options.body), { token_hash: "test-code", type: "email" });
+      return Response.json(tokens);
+    }
+    if (url.pathname === "/auth/v1/token") {
+      assert.equal(url.searchParams.get("grant_type"), "refresh_token");
+      assert.equal(JSON.parse(options.body).refresh_token, "old-refresh");
+      return Response.json(tokens);
+    }
+    assert.equal(options.headers.Authorization, "Bearer new-access");
+    if (url.pathname === "/rest/v1/ledgers") return Response.json([]);
+    assert.equal(url.pathname, "/auth/v1/logout");
+    assert.equal(url.searchParams.get("scope"), "local");
+    loggedOut = true;
+    return new Response(null, { status: 204 });
+  });
+  const invalid = await request("/auth/confirm?type=email");
+  assert.equal(invalid.headers.get("Location"), "/login?confirmation=invalid");
+  assert.equal(invalid.headers.has("Set-Cookie"), false);
+  const verified = await request("/auth/confirm?type=email&token_hash=test-code");
+  assert.equal(verified.headers.get("Location"), "/");
+  const refreshed = await request("/api/ledger", { headers: { Cookie: "__Host-duitledger-refresh=old-refresh" } });
+  assert.equal((await refreshed.json()).accountId, alice);
+  for (const response of [verified, refreshed]) {
+    const cookies = response.headers.getSetCookie();
+    assert.equal(cookies.length, 2);
+    assert.match(cookies[0], /access=new-access.*Secure; HttpOnly; SameSite=Lax/);
+    assert.match(cookies[1], /refresh=new-refresh.*Secure; HttpOnly; SameSite=Lax/);
+  }
+  const logout = await request("/api/auth/logout", {
+    method: "POST", headers: { Origin: site, Cookie: "__Host-duitledger-access=new-access" }
+  });
+  assert.equal(loggedOut, true);
+  assert.equal(logout.headers.getSetCookie().filter(cookie => cookie.includes("Max-Age=0")).length, 2);
+});

@@ -51,17 +51,22 @@ const months = (month, names = longMonth) => names.format(new Date(month + "-01T
 const formatDate = date => niceDate.format(new Date(date + "T00:00:00Z"));
 const plural = (count, singular, other = singular + "s") => count + " " + (count === 1 ? singular : other);
 
-const storageKey = "duitledger.ledger.v1";
 const today = Ledger.localToday();
 const thisMonth = today.slice(0, 7);
 const pageDetails = {
   overview: ["Overview", "Monthly spending across your accounts"],
   transactions: ["Transactions", "Find purchases and update their categories"],
-  imports: ["Imports", "Bring your statements into one ledger"]
+  imports: ["Imports", "Bring your statements into one ledger"],
+  account: ["Account", "Manage your DuitLedger session"]
 };
 const originalSample = Ledger.sampleEntries(today);
 
-let state = readStorage() || blankState();
+let state = blankState();
+let revision = 0;
+let accountEmail = "";
+let accountId = "";
+let ledgerReady = false;
+let writing = false;
 let sample = originalSample.map(entry => ({ ...entry }));
 let mode = state.started ? "real" : "sample";
 let page = "";
@@ -83,29 +88,48 @@ function blankState() {
   return { started: false, entries: [], history: [], rules: {} };
 }
 
-function readStorage() {
-  try {
-    const raw = localStorage.getItem(storageKey);
-    if (!raw) return blankState();
-    const data = JSON.parse(raw);
-    if (!Array.isArray(data.entries) || !Array.isArray(data.history) || !data.rules) throw new Error("Invalid saved data");
-    return data;
-  } catch {
-    const warning = $("#storage-warning");
-    warning.hidden = false;
-    warning.textContent = "DuitLedger couldn’t read this browser’s saved data. Imports and changes will require available browser storage.";
-    return null;
-  }
+async function accountFetch(path, method, data) {
+  const headers = {};
+  if (accountId) headers["X-DuitLedger-Account"] = accountId;
+  if (data !== undefined) headers["Content-Type"] = "application/json";
+  const response = await fetch(path, { method, headers, cache: "no-store", body: JSON.stringify(data) });
+  if (response.status === 401) location.replace("/login");
+  if (response.status === 412) location.reload();
+  return response;
 }
 
-function saveState(next) {
+async function api(path, method = "GET", data) {
+  const response = await accountFetch(path, method, data);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Try again in a moment.");
+  return result;
+}
+
+async function refreshState() {
+  const saved = await api("/api/ledger");
+  state = saved.data;
+  revision = saved.revision;
+  accountEmail = saved.email;
+  accountId = saved.accountId;
+}
+
+async function saveState(next) {
+  const result = await api("/api/ledger", "PUT", { revision, data: next });
+  state = next;
+  revision = result.revision;
+}
+
+async function initializeLedger() {
+  $("#demo-notice").hidden = true;
+  $("#page-content").textContent = "Loading your ledger…";
   try {
-    localStorage.setItem(storageKey, JSON.stringify(next));
-    state = next;
-    $("#storage-warning").hidden = true;
-    return true;
-  } catch {
-    return false;
+    await refreshState();
+    mode = state.started ? "real" : "sample";
+    ledgerReady = true;
+    navigate();
+  } catch (error) {
+    $("#page-content").innerHTML = '<div class="panel empty"><p role="alert">' +
+      escape(error.message) + '</p><button class="button button-outline" type="button" data-action="retry-ledger">Try again</button></div>';
   }
 }
 
@@ -113,10 +137,9 @@ function currentEntries() {
   return mode === "sample" ? sample : state.entries;
 }
 
-function refreshState() {
-  const latest = readStorage();
-  if (latest) state = latest;
-  return Boolean(latest);
+function renderAccount() {
+  return '<section class="panel account-panel"><h2>Signed in</h2><p class="form-hint">' + escape(accountEmail || "Email account") +
+    '</p><button class="button button-outline" type="button" data-action="sign-out">Sign out</button></section>';
 }
 
 function showToast(text) {
@@ -126,6 +149,7 @@ function showToast(text) {
 }
 
 function navigate() {
+  if (!ledgerReady) return;
   const hash = location.hash.slice(1);
   const next = Object.hasOwn(pageDetails, hash) ? hash : "overview";
   if (next !== page) {
@@ -149,8 +173,13 @@ function render() {
     if (link.dataset.page === page) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  $("#demo-notice").hidden = mode !== "sample";
-  $("#month-control").hidden = page === "imports";
+  $("#demo-notice").hidden = mode !== "sample" || page === "account";
+  $("#month-control").hidden = page === "imports" || page === "account";
+  $(".import-primary").hidden = page === "account";
+  if (page === "account") {
+    $("#page-content").innerHTML = renderAccount();
+    return;
+  }
   const entries = currentEntries();
   const options = [...new Set([thisMonth, ...entries.map(entry => entry.date.slice(0, 7))])].sort().reverse();
   if (!options.includes(month)) month = options[0];
@@ -659,38 +688,45 @@ function showImportResult() {
     (entries.length > 6 ? '<p class="form-hint">Showing the first six transactions in this file.</p>' : "");
 }
 
-function commitImport() {
-  if (!refreshState()) {
-    updateImportError("The browser’s saved ledger couldn’t be read. The import was not saved.");
-    return;
+async function commitImport() {
+  if (!ledgerReady || writing) return;
+  const button = $("#confirm-import");
+  const dialog = $("#import-dialog");
+  writing = true;
+  if (button) button.disabled = true;
+  $("#import-body").inert = true;
+  try {
+    await refreshState();
+    if (!dialog.open) return;
+    const { entries, imports } = calculateBatch();
+    if (!entries.length) {
+      showImportResult();
+      return;
+    }
+    await saveState({
+      ...state, started: true,
+      entries: [...state.entries, ...entries.map(entry => ({ ...entry, id: makeId() }))],
+      history: [
+        ...imports.filter(record => record.count).map(record => ({
+          name: record.item.name, source: sourceName(record.item), date: Ledger.localToday(),
+          count: record.count, telegramId: record.item.telegramId
+        })),
+        ...state.history
+      ]
+    });
+    mode = "real";
+    month = entries.map(entry => entry.date.slice(0, 7)).sort().at(-1);
+    dialog.close();
+    if (page === "imports") location.hash = "overview";
+    else render();
+    showToast(plural(entries.length, "transaction") + " imported.");
+  } catch (error) {
+    if (dialog.open) updateImportError(error.message);
+  } finally {
+    $("#import-body").inert = false;
+    writing = false;
+    if (dialog.open && $("#import-preview-result")) showImportResult();
   }
-  const { entries, imports } = calculateBatch();
-  if (!entries.length) {
-    showImportResult();
-    return;
-  }
-  const next = {
-    ...state, started: true,
-    entries: [...state.entries, ...entries.map(entry => ({ ...entry, id: makeId() }))],
-    history: [
-      ...imports.filter(record => record.count).map(record => ({
-        name: record.item.name, source: sourceName(record.item), date: Ledger.localToday(), count: record.count,
-        telegramId: record.item.telegramId
-      })),
-      ...state.history
-    ]
-  };
-  if (!saveState(next)) {
-    updateImportError("The browser couldn’t save this import. Free up browser storage and try again.");
-    return;
-  }
-  mode = "real";
-  month = entries.map(entry => entry.date.slice(0, 7)).sort().at(-1);
-  $("#import-dialog").close();
-  if (page === "imports") location.hash = "overview";
-  else render();
-  showToast(plural(entries.length, "transaction") + " imported from " +
-    plural(imports.filter(record => record.count).length, "file") + ".");
 }
 
 function makeId() {
@@ -715,34 +751,40 @@ function openEdit(id) {
   $("#edit-dialog").showModal();
 }
 
-$("#edit-form").addEventListener("submit", event => {
+$("#edit-form").addEventListener("submit", async event => {
   event.preventDefault();
-  if (mode === "real" && !refreshState()) {
-    $("#edit-description").textContent = "The saved ledger couldn’t be read. Try again.";
-    return;
-  }
-  const entry = currentEntries().find(transaction => transaction.id === editing);
-  if (!entry) return $("#edit-dialog").close();
+  if (writing) return;
+  const id = editing;
   const category = $("#edit-category").value;
-  const type = category === "Transfers" ? "transfer" : category === "Income" ? "income" : "expense";
-  const updated = { ...entry, originalType: entry.originalType || entry.type, type, category };
-  const nextEntries = currentEntries().map(transaction => transaction.id === editing ? updated : transaction);
-  if (mode === "sample") sample = nextEntries;
-  else {
-    const rules = { ...state.rules };
-    if ($("#remember-category").checked && !["Unnamed transaction", "Other"].includes(entry.merchant) && type === "expense") {
-      rules[Ledger.merchantKey(entry.merchant)] = category;
+  const remember = $("#remember-category")?.checked;
+  const button = event.target.querySelector('button[type="submit"]');
+  writing = true;
+  button.disabled = true;
+  try {
+    if (mode === "real") await refreshState();
+    const entry = currentEntries().find(transaction => transaction.id === id);
+    if (!entry || !$("#edit-dialog").open) return $("#edit-dialog").close();
+    const type = category === "Transfers" ? "transfer" : category === "Income" ? "income" : "expense";
+    const updated = { ...entry, originalType: entry.originalType || entry.type, type, category };
+    const nextEntries = currentEntries().map(transaction => transaction.id === id ? updated : transaction);
+    if (mode === "sample") sample = nextEntries;
+    else {
+      const rules = { ...state.rules };
+      if (remember && !["Unnamed transaction", "Other"].includes(entry.merchant) && type === "expense") {
+        rules[Ledger.merchantKey(entry.merchant)] = category;
+      }
+      await saveState({ ...state, entries: nextEntries, rules });
     }
-    if (!saveState({ ...state, entries: nextEntries, rules })) {
-      $("#edit-description").textContent = "This change couldn’t be saved in your browser. Try again.";
-      return;
-    }
+    $("#edit-dialog").close();
+    render();
+    [...document.querySelectorAll("[data-edit]")].find(target => target.dataset.edit === id)?.focus();
+    showToast("Category updated.");
+  } catch (error) {
+    $("#edit-description").textContent = error.message;
+  } finally {
+    writing = false;
+    button.disabled = false;
   }
-  $("#edit-dialog").close();
-  render();
-  const focusTarget = [...document.querySelectorAll("[data-edit]")].find(target => target.dataset.edit === editing);
-  focusTarget?.focus();
-  showToast("Category updated.");
 });
 
 function updateFilteredTable() {
@@ -750,27 +792,49 @@ function updateFilteredTable() {
   $("#transaction-list").innerHTML = filteredTable(entries);
 }
 
-document.addEventListener("click", event => {
+document.addEventListener("click", async event => {
   if (!(event.target instanceof Element)) return;
   const edit = event.target.closest("[data-edit]");
   if (edit) return openEdit(edit.dataset.edit);
   const close = event.target.closest("[data-close]");
-  if (close) return document.getElementById(close.dataset.close).close();
+  if (close) return writing ? undefined : document.getElementById(close.dataset.close).close();
   const button = event.target.closest("[data-action]");
   switch (button?.dataset.action) {
-    case "import": startImport(button.dataset.source); break;
+    case "retry-ledger": initializeLedger(); break;
+    case "sign-out":
+      button.disabled = true;
+      try {
+        await api("/api/auth/logout", "POST", {});
+        sessionUpdates?.postMessage("logout");
+        location.replace("/login");
+      } catch (error) {
+        showToast(error.message);
+        button.disabled = false;
+      }
+      break;
+    case "import": if (ledgerReady) startImport(button.dataset.source); break;
     case "use-ledger":
-      if (!refreshState() || !saveState({ ...state, started: true })) {
-        showToast("Your browser couldn’t save the ledger setting.");
+      if (writing) break;
+      writing = true;
+      button.disabled = true;
+      try {
+        await refreshState();
+        await saveState({ ...state, started: true });
+      } catch (error) {
+        showToast(error.message);
         break;
+      } finally {
+        writing = false;
+        button.disabled = false;
       }
       mode = "real";
       month = thisMonth;
       render();
       showToast("Your ledger is ready for an import.");
       break;
-    case "choose-file": $("#import-file").click(); break;
+    case "choose-file": if (!writing) $("#import-file").click(); break;
     case "remove-file":
+      if (writing) break;
       importBatch = importBatch.filter(item => item !== importDraft);
       importDraft = importBatch[0];
       if (importDraft) renderImportPreview();
@@ -850,10 +914,10 @@ for (const name of ["dragover", "dragleave", "drop"]) {
 $("#import-dialog").addEventListener("close", () => { readingFile++; cancelUnlock?.(); });
 document.addEventListener("duitledger:themechange", () => redrawChart?.());
 window.addEventListener("hashchange", navigate);
-window.addEventListener("storage", event => {
-  if (event.key !== storageKey || !refreshState()) return;
-  mode = state.started ? "real" : mode;
-  render();
-  if ($("#import-dialog").open && $("#import-preview-result")) showImportResult();
-});
-navigate();
+for (const selector of ["#import-dialog", "#edit-dialog"]) {
+  $(selector).addEventListener("cancel", event => { if (writing) event.preventDefault(); });
+}
+const sessionUpdates = typeof BroadcastChannel === "function" ? new BroadcastChannel("duitledger-session") : null;
+sessionUpdates?.addEventListener("message", () => location.reload());
+window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
+initializeLedger();

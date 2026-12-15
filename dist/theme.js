@@ -29,6 +29,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     const picker = document.getElementById("theme-picker");
+    if (!picker) return;
     const summary = picker.querySelector("summary");
     applyTheme(root.dataset.theme);
 

@@ -1,0 +1,12 @@
+{
+  "name": "duitledger",
+  "main": "worker/cloudflare.mjs",
+  "compatibility_date": "2025-11-20",
+  "vars": { "SUPABASE_URL": "https://anyfuhucbxlvvxexidgv.supabase.co" },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "run_worker_first": true
+  }
+}
