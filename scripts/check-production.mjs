@@ -20,7 +20,12 @@ async function check() {
   const home = await request("/", 303);
   assert.equal(new URL(home.headers.get("location"), origin).href, origin + "/login");
   for (const route of ["/login", "/signup"]) {
-    const html = await (await request(route, 200)).text();
+    const response = await request(route, 200);
+    const html = await response.text();
+    assert.ok(html.includes('name="duitledger-auth-version" content="2"'),
+      "Cloudflare is serving an older account page at " + route);
+    assert.ok(response.headers.get("X-DuitLedger-Version"),
+      "Missing Cloudflare Worker version on " + route);
     assert.ok(html.includes('id="auth-form"'), "Missing sign-in form on " + route);
   }
   const ledger = await request("/api/ledger", 401);
