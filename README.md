@@ -37,7 +37,17 @@ The project URL in `wrangler.jsonc` is `https://anyfuhucbxlvvxexidgv.supabase.co
 
 ### 2. Cloudflare
 
-Deploy the `main` branch from the repository root. In Cloudflare **Workers & Pages**, import the GitHub repository, select this branch, leave the build command empty and use `npx wrangler deploy` for deployment. The checked-in configuration binds the static app and uses `worker/cloudflare.mjs` as its entry point. The Worker URL is available after the first deployment. Use that URL for the Supabase settings above.
+[Deploy DuitLedger](https://github.com/Ashrafhuzairie/duitledger/actions/workflows/deploy.yml) runs on each push to `main`. It installs the locked dependencies, runs the tests, checks the Wrangler bundle and publishes the Worker together with the `dist` assets. A final check verifies the login redirect, both account pages, signed-out ledger protection and the published JavaScript. The production Worker is named `duitledger`.
+
+**One-time GitHub setup**
+
+1. In Cloudflare, copy the account ID for the account that owns the Worker. Create an [API token for Workers deployment](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) scoped to that account. The deployment uses a workers.dev hostname and needs no custom DNS changes.
+2. Open the repository’s **Settings → Secrets and variables → Actions**. Use **New repository secret** to add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. Keep the API token out of Git, build output and chat.
+3. In **Actions → Deploy DuitLedger**, choose **Run workflow** on `main`. A new push to `main` also starts a deployment. If the initial run failed before the secrets were set, re-run it after setup.
+
+Use one production publisher. If Cloudflare Workers Builds already deploys the same branch, avoid duplicate automatic deployments. For a native Cloudflare build, the project root is the repository root, the production branch is `main`, the build command is `npm test && npm run build` and the deploy command is `npm run deploy`. The Worker entry point is `worker/cloudflare.mjs`. Deploying only the `dist` folder omits the API.
+
+**Runtime configuration**
 
 The production origin, Supabase URL and [publishable client key](https://supabase.com/docs/guides/getting-started/api-keys) are public configuration in `wrangler.jsonc`. The Worker uses that key only on the configured production origin. For another deployment, replace all three values. For local development, copy `.dev.vars.example` to `.dev.vars`, set a test project URL and publishable key and run `npx wrangler dev`.
 
@@ -57,8 +67,9 @@ Keep the service key and encryption key in the hosting secret store. Generate th
 If deploying from a terminal, run these commands from the repository root on this branch with Node.js 22 or later. Enter each secret only at its interactive prompt.
 
 ```sh
+npm ci
 npx wrangler login
-npx wrangler deploy
+npm run deploy
 npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 npx wrangler secret put TELEGRAM_ENCRYPTION_KEY
 ```
@@ -72,8 +83,10 @@ Once the Worker is deployed, create a bot with [BotFather](https://core.telegram
 ## Verification
 
 ```sh
-node --test tests/backend.test.mjs
-npx wrangler deploy --dry-run
+npm ci
+npm test
+npm run build
+npm run verify:live
 ```
 
 Run [the database test](tests/ledger-isolation.sql) in a test project's SQL Editor to check that each account can save only its own ledger and that outdated revisions are rejected. It rolls back its test data. The two Telegram tables intentionally have row-level security enabled with no client policies. Only the Worker uses the service key to access them.
