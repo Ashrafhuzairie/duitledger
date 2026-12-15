@@ -65,7 +65,9 @@ const Statements = (() => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const magic = Array.from(bytes.slice(0, 4)).join(",");
     if (magic === "37,80,68,70") {
-      const pdfPath="/pdf/pdf.min.mjs"; const pdf = await import(/* @vite-ignore */ pdfPath);
+      // Use an absolute URL so Vite serves this vendored module unchanged in dev.
+      const pdfPath = new URL("/pdf/pdf.min.mjs", document.baseURI).href;
+      const pdf = await import(/* @vite-ignore */ pdfPath);
       pdf.GlobalWorkerOptions.workerSrc = new URL("/pdf/pdf.worker.min.mjs", document.baseURI).href;
       const task = pdf.getDocument({
         data: bytes, isEvalSupported: false, disableFontFace: true, useSystemFonts: false,
