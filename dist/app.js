@@ -64,6 +64,9 @@ let categoryFilter = "";
 let pageCount = 1;
 let chartObserver;
 let importDraft;
+let importBatch = [];
+let importSource = "auto";
+let cancelUnlock;
 let editing;
 let toastTimer;
 let readingFile = 0;
@@ -332,7 +335,7 @@ function setUpChart(stats) {
 
 function emptyTransactions(filtered = false) {
   const title = filtered ? "No matching transactions" : "No transactions this month";
-  const info = filtered ? "Try another search or category." : "Import a Spendee export or bank statement to get started.";
+  const info = filtered ? "Try another search or category." : "Import your bank, credit card or e-wallet statements to get started.";
   return '<div class="empty"><span class="metric-icon">' + icon(filtered ? "search" : "receipt") +
     '</span><h3>' + title + '</h3><p>' + info + '</p>' +
     (filtered ? "" : '<button class="button button-primary" type="button" data-action="import">' + icon("upload") +
@@ -379,12 +382,12 @@ function transactionsPanel(monthly, full) {
 }
 
 function renderImports() {
-  return '<section class="import-summary" aria-label="Supported exports"><article class="panel import-card">' +
-    '<span class="import-icon">' + icon("file") + '</span><h2>Spendee CSV</h2>' +
-    '<p>In Spendee, open More, choose Export, then select CSV. Wallets and categories come with your transactions.</p>' +
-    '<button class="button button-outline" type="button" data-action="import" data-source="spendee">' + icon("upload") + 'Import Spendee CSV</button></article>' +
-    '<article class="panel import-card"><span class="import-icon">' + icon("bank") + '</span><h2>Bank statement CSV</h2>' +
-    '<p>Import a CSV with dates, descriptions and amounts. Separate debit and credit columns work too.</p>' +
+  return '<section class="import-summary" aria-label="Statement imports"><article class="panel import-card">' +
+    '<span class="import-icon">' + icon("bank") + '</span><h2>Month-end statements</h2>' +
+    '<p>Add bank, credit-card and Touch ’n Go files together. Review the categories and transfers before saving the batch.</p>' +
+    '<button class="button button-outline" type="button" data-action="import">' + icon("upload") + 'Import statements</button></article>' +
+    '<article class="panel import-card"><span class="import-icon">' + icon("file") + '</span><h2>Spendee and other exports</h2>' +
+    '<p>PDF statements with selectable text, CSV and Excel files are supported. In Spendee, use More, then Export to download a CSV.</p>' +
     '<a class="button button-outline" href="sample-statement.csv" download>' + icon("file") + 'Download sample CSV</a></article></section>' +
     '<section class="panel import-history"><div class="panel-heading"><div><h2>Import history</h2></div></div>' +
     (state.history.length ? '<ul>' + state.history.map(batch =>
@@ -394,70 +397,117 @@ function renderImports() {
 }
 
 function startImport(source = "auto") {
-  importDraft = { source, account: "", name: "", table: null, result: null, error: "" };
+  importDraft = null;
+  importBatch = [];
+  importSource = source;
   renderImportStart();
   $("#import-dialog").showModal();
 }
 
-function sourceName() {
-  if (importDraft.source === "spendee") return "Spendee";
-  if (importDraft.source === "bank") return "Bank statement";
-  const columns = importDraft.table?.columns;
-  return columns && columns.account >= 0 && (columns.category >= 0 || columns.type >= 0) ? "Spendee" : "Bank statement";
+const statementInput = '<input id="import-file" type="file" accept=".pdf,.csv,.tsv,.txt,.xlsx,.xls,application/pdf,text/csv" multiple hidden>';
+
+function sourceOptions(value) {
+  return Object.entries(Statements.sourceLabels).map(([key, label]) =>
+    '<option value="' + key + '"' + (key === value ? ' selected' : '') + '>' + label + '</option>').join("");
 }
 
 function renderImportStart() {
-  $("#import-title").textContent = "Import transactions";
-  $("#import-description").textContent = "Choose a Spendee or bank statement CSV.";
-  $("#import-body").innerHTML = '<div class="form-grid"><label class="form-field">Source<select class="select-field" id="import-source">' +
-    '<option value="auto">Detect automatically</option><option value="spendee">Spendee</option><option value="bank">Bank statement</option></select></label>' +
-    '<div class="drop-zone" id="drop-zone">' + icon("file") + '<strong>Drop your CSV here</strong><p>CSV, TSV or TXT · Up to 5 MB</p>' +
-    '<button type="button" class="button button-outline" data-action="choose-file">Choose file</button><input id="import-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" hidden></div>' +
-    '<div id="import-error" class="error-text" role="status"' + (importDraft.error ? '' : ' hidden') + '>' +
-    escape(importDraft.error) + '</div></div>';
-  $("#import-source").value = importDraft.source;
+  $("#import-title").textContent = "Import statements";
+  $("#import-description").textContent = "Add a month of bank, credit-card and Touch ’n Go statements.";
+  $("#import-body").innerHTML = '<div class="form-grid"><label class="form-field">Statement type<select class="select-field" id="import-source">' +
+    sourceOptions(importSource) + '</select></label><div class="drop-zone" id="drop-zone">' + icon("file") +
+    '<strong>Drop your statements here</strong><p>PDF, CSV and Excel · Up to 20 MB each</p>' +
+    '<button type="button" class="button button-outline" data-action="choose-file">Choose files</button>' + statementInput +
+    '</div><div id="import-error" class="error-text" role="status" hidden></div></div>';
   $("#import-footer").innerHTML = '<a href="sample-statement.csv" download class="button button-text">Download sample CSV</a>' +
     '<button type="button" class="button button-outline" data-close="import-dialog">Cancel</button>';
 }
 
+function selectedSource(item) {
+  return item.source === "auto" ? item.detected : item.source;
+}
+
+function sourceName(item) {
+  return Statements.sourceLabels[selectedSource(item)] || "Bank account";
+}
+
+function statementAccount(item) {
+  if (item.account) return item.account;
+  if (item.table?.columns.account >= 0 && !item.detectedAccount) return "";
+  return item.detectedAccount || "";
+}
+
 function updateImportError(message) {
-  importDraft.error = message;
   const error = $("#import-error");
+  if (!error) return;
   error.textContent = message;
   error.hidden = !message;
 }
 
-async function selectFile(file) {
-  if (!file || !$("#import-dialog").open) return;
-  if (file.size > 5 * 1024 * 1024) {
-    updateImportError("This file is larger than 5 MB. Export a shorter date range and try again.");
+function askStatementPassword(name, incorrect) {
+  $("#import-title").textContent = "Unlock statement";
+  $("#import-description").textContent = name;
+  $("#import-body").innerHTML = '<form id="statement-password-form" class="form-grid">' +
+    '<label class="form-field">PDF password<input class="field-input" id="statement-password" type="password" autocomplete="off" required></label>' +
+    '<p class="form-hint">The password is used in this browser to open this file.</p>' +
+    (incorrect ? '<p class="error-text" role="status">That password didn’t unlock the PDF. Check it and try again.</p>' : '') + '</form>';
+  $("#import-footer").innerHTML = '<button type="button" class="button button-outline" id="skip-locked-file">Skip file</button>' +
+    '<button class="button button-primary" type="submit" form="statement-password-form">Unlock PDF</button>';
+  $("#statement-password").focus();
+  return new Promise(resolve => {
+    const finish = password => {
+      cancelUnlock = null;
+      $("#statement-password").value = "";
+      resolve(password);
+    };
+    cancelUnlock = () => finish(null);
+    $("#statement-password-form").addEventListener("submit", event => {
+      event.preventDefault();
+      finish($("#statement-password").value);
+    }, { once: true });
+    $("#skip-locked-file").addEventListener("click", () => finish(null), { once: true });
+  });
+}
+
+async function selectFiles(files) {
+  const list = Array.from(files || []);
+  if (!list.length || !$("#import-dialog").open) return;
+  if (list.length + importBatch.length > 20) {
+    updateImportError("Import up to 20 statements at a time.");
     return;
   }
-  importDraft.source = $("#import-source").value;
-  updateImportError("");
   const token = ++readingFile;
-  try {
-    const buffer = await file.arrayBuffer();
-    if (token !== readingFile || !$("#import-dialog").open) return;
-    let contents;
-    const bytes = new Uint8Array(buffer);
-    if (bytes[0] === 0xff && bytes[1] === 0xfe) contents = new TextDecoder("utf-16le").decode(buffer);
-    else if (bytes[0] === 0xfe && bytes[1] === 0xff) contents = new TextDecoder("utf-16be").decode(buffer);
-    else {
-      try { contents = new TextDecoder("utf-8", { fatal: true }).decode(buffer); }
-      catch { contents = new TextDecoder("windows-1252").decode(buffer); }
+  const firstNew = importBatch.length;
+  const source = $("#import-source")?.value || "auto";
+  for (const file of list) {
+    const name = file.name.slice(0, 180) || "Untitled statement";
+    $("#import-title").textContent = "Reading statements";
+    $("#import-description").textContent = name;
+    $("#import-body").innerHTML = '<p class="preview-summary" role="status">Reading file ' +
+      (importBatch.length - firstNew + 1) + ' of ' + list.length + ' in your browser…</p>';
+    $("#import-footer").innerHTML = '<button type="button" class="button button-outline" data-close="import-dialog">Cancel</button>';
+    const draft = { name, source, account: "", order: "dmy", sign: "", month: "" };
+    try {
+      const result = await Statements.read(file, incorrect => {
+        if (token !== readingFile) return Promise.resolve(null);
+        return askStatementPassword(name, incorrect);
+      });
+      if (token !== readingFile || !$("#import-dialog").open) return;
+      Object.assign(draft, result);
+      draft.detectedAccount = result.account;
+      draft.account = "";
+      draft.month = draft.pdf?.statementMonth || "";
+      if (draft.pdf) draft.table = Statements.pdfTable(draft.pdf, draft.month);
+      draft.columns = { ...draft.table.columns };
+    } catch (error) {
+      if (token !== readingFile || !$("#import-dialog").open) return;
+      draft.error = error?.message === "Loading aborted" ? "This password-protected PDF was skipped." :
+        error?.message || "This statement could not be read.";
     }
-    const imported = Ledger.readTable(contents);
-    importDraft.name = file.name.slice(0, 180);
-    importDraft.table = imported;
-    importDraft.order = "dmy";
-    importDraft.sign = "negative";
-    importDraft.columns = { ...imported.columns };
-    importDraft.account = "";
-    renderImportPreview();
-  } catch (error) {
-    if (token === readingFile && $("#import-dialog").open) updateImportError(error.message || "This file couldn’t be opened.");
+    importBatch.push(draft);
   }
+  importDraft = importBatch.slice(firstNew).find(item => item.table) || importBatch[firstNew];
+  renderImportPreview();
 }
 
 function mappingField(field, label) {
@@ -468,53 +518,113 @@ function mappingField(field, label) {
     '"><option value="-1">Select a column</option>' + options.join("") + '</select></label>';
 }
 
+function importReady(item) {
+  if (!item.table || (item.pdf?.needsMonth && !item.month)) return false;
+  return item.columns.date >= 0 && ["amount", "debit", "credit"].some(field => item.columns[field] >= 0);
+}
+
 function renderImportPreview() {
-  $("#import-title").textContent = "Review import";
-  $("#import-description").textContent = importDraft.name;
-  const needsMapping = importDraft.columns.date < 0 || !["amount", "debit", "credit"].some(field => importDraft.columns[field] >= 0);
-  const bank = sourceName() === "Bank statement";
-  $("#import-body").innerHTML = '<div class="form-grid"><div class="form-pair">' +
-    '<label class="form-field">' + (bank ? "Account name" : "Override wallet names") +
-    '<input id="import-account" class="field-input" type="text" maxlength="50" placeholder="' +
-    (bank ? 'e.g. Maybank' : 'Use wallets in the CSV') + '" value="' + escape(importDraft.account) + '"></label>' +
-    '<label class="form-field">Date format<select class="select-field" id="import-date-order"><option value="dmy">DD/MM/YYYY</option>' +
-    '<option value="mdy">MM/DD/YYYY</option></select></label></div>' +
-    '<details id="column-settings"' + (needsMapping ? ' open' : '') + '><summary class="form-field form-summary">Match CSV columns</summary>' +
-    '<div class="form-grid mapping-grid"><div class="form-pair">' + mappingField("date", "Date") + mappingField("merchant", "Description") +
-    '</div><div class="form-pair">' + mappingField("amount", "Amount") + mappingField("type", "Transaction type") +
-    '</div><div class="form-pair">' + mappingField("debit", "Debit") + mappingField("credit", "Credit") + '</div></div></details>' +
-    '<label class="form-field" id="sign-field">Amounts without a debit/credit label<select class="select-field" id="import-sign">' +
-    '<option value="negative">Negative amounts are expenses</option><option value="positive">Positive amounts are expenses</option>' +
-    '</select></label><div id="import-preview-result" class="form-grid" aria-live="polite"></div>' +
+  $("#import-title").textContent = "Review statements";
+  $("#import-description").textContent = plural(importBatch.length, "file") + " in this batch";
+  const fileList = importBatch.map((item, index) => '<option value="' + index + '"' +
+    (item === importDraft ? ' selected' : '') + '>' + escape(item.name) + (item.error ? ' · unavailable' : '') + '</option>').join("");
+  const statementPicker = '<label class="form-field">Statement<select class="select-field" id="review-file">' +
+    fileList + '</select></label>';
+  let fields = "";
+  if (!importDraft.error) {
+    const { pdf } = importDraft;
+    fields += '<div class="form-pair"><label class="form-field">Statement type<select class="select-field" id="review-source">' +
+      sourceOptions(importDraft.source) + '</select></label><label class="form-field">Account label' +
+      '<input id="import-account" class="field-input" type="text" maxlength="50" placeholder="' +
+      escape(statementAccount(importDraft) || (selectedSource(importDraft) === "spendee" ? "Use wallets in the file" : "e.g. Maybank savings")) +
+      '" value="' + escape(importDraft.account) + '"></label></div>';
+    if (pdf?.needsMonth) {
+      fields += '<label class="form-field">Statement month<input class="field-input" id="statement-month" type="month" value="' +
+        escape(importDraft.month) + '"><span class="form-hint">Some dates in this PDF omit the year.</span></label>';
+    }
+    if (!pdf) {
+      fields += '<details id="column-settings"' + (importReady(importDraft) ? "" : " open") +
+        '><summary class="form-field form-summary">Match columns and dates</summary>' +
+        '<div class="form-grid mapping-grid"><div class="form-pair">' + mappingField("date", "Date") + mappingField("merchant", "Description") +
+        '</div><div class="form-pair">' + mappingField("amount", "Amount") + mappingField("type", "Transaction type") +
+        '</div><div class="form-pair">' + mappingField("debit", "Debit") + mappingField("credit", "Credit") + '</div>' +
+        '<label class="form-field">Date format<select class="select-field" id="import-date-order"><option value="dmy">DD/MM/YYYY</option>' +
+        '<option value="mdy">MM/DD/YYYY</option></select></label></div></details>';
+    }
+    fields += '<label class="form-field" id="sign-field">Amounts without a debit or credit label<select class="select-field" id="import-sign">' +
+      '<option value="negative">Negative amounts are expenses</option><option value="positive">Positive amounts are expenses</option>' +
+      '</select></label>';
+  }
+  $("#import-body").innerHTML = '<div class="form-grid"><div id="import-batch-summary" class="import-batch-summary" aria-live="polite"></div>' +
+    statementPicker + fields + '<div id="import-preview-result" class="form-grid" aria-live="polite"></div>' +
     '<div id="import-error" class="error-text" role="status" hidden></div></div>';
-  $("#import-date-order").value = importDraft.order;
-  $("#import-sign").value = importDraft.sign;
-  $("#import-footer").innerHTML = '<button type="button" class="button button-text" data-action="back-to-file">Choose another file</button>' +
+  $("#import-footer").innerHTML = statementInput + '<button type="button" class="button button-text" data-action="choose-file">Add files</button>' +
+    '<button type="button" class="button button-outline" data-action="remove-file">Remove file</button>' +
     '<button type="button" class="button button-primary" data-action="confirm-import" id="confirm-import">Import</button>';
+  if ($("#import-date-order")) $("#import-date-order").value = importDraft.order;
+  if ($("#import-sign")) $("#import-sign").value = defaultSign(importDraft);
   showImportResult();
 }
 
-function calculateImport() {
-  return Ledger.importEntries(importDraft.table, {
-    columns: importDraft.columns, order: importDraft.order, sign: importDraft.sign, account: importDraft.account,
-    fallbackAccount: sourceName(), source: sourceName()
-  }, state.entries, state.rules);
+function defaultSign(item) {
+  return item.sign || (selectedSource(item) === "card" ? "positive" : "negative");
+}
+
+function calculateBatch() {
+  const seen = [...state.entries];
+  const imports = [];
+  const entries = [];
+  for (const item of importBatch) {
+    if (!importReady(item)) continue;
+    const source = sourceName(item);
+    const options = {
+      columns: item.columns, order: item.order, sign: defaultSign(item),
+      account: item.account || (item.table.columns.account < 0 ? statementAccount(item) : ""),
+      fallbackAccount: statementAccount(item) || (source === "Bank account" ? "Bank statement" : source), source
+    };
+    const { entries: extracted, issues } = Ledger.importEntries(item.table, options, seen, state.rules);
+    issues.invalid += item.pdf?.unreadable || 0;
+    imports.push({ item, issues, start: entries.length, count: extracted.length });
+    for (const entry of extracted) {
+      entries.push(entry);
+      seen.push(entry);
+    }
+  }
+  const matched = Ledger.matchWalletFunding(entries, state.entries);
+  return { entries: matched, imports };
 }
 
 function showImportResult() {
-  const columns = importDraft.columns;
-  const ready = columns.date >= 0 && ["amount", "debit", "credit"].some(field => columns[field] >= 0);
-  $("#sign-field").hidden = columns.amount < 0 || (columns.debit >= 0 && columns.credit >= 0);
+  if (!importDraft) return;
+  const sign = $("#sign-field");
+  if (sign) {
+    const { columns, pdf } = importDraft;
+    sign.hidden = columns.amount < 0 || (columns.debit >= 0 && columns.credit >= 0) ||
+      (pdf && pdf.rows.every(row => row.type || /\b(?:CR|DR)$/i.test(row.amount)));
+  }
   const result = $("#import-preview-result");
   const confirm = $("#confirm-import");
-  confirm.disabled = !ready;
-  if (!ready) {
-    result.innerHTML = '<p class="preview-summary">Select the date column and an amount, debit or credit column.</p>';
+  const batch = calculateBatch();
+  const current = batch.imports.find(record => record.item === importDraft);
+  const total = batch.entries.length;
+  const skipped = importBatch.length - batch.imports.length;
+  const uncategorized = batch.entries.filter(entry => entry.type === "expense" && entry.category === "Other").length;
+  const transfers = batch.entries.filter(entry => entry.type === "transfer").length;
+  $("#import-batch-summary").innerHTML = '<strong>' + plural(total, "transaction") + ' ready</strong><span>' +
+    [transfers ? plural(transfers, "transfer") : "", uncategorized ? plural(uncategorized, "uncategorised purchase") : "",
+      skipped ? plural(skipped, "file") + " skipped until ready" : ""].filter(Boolean).join(" · ") +
+    '</span>';
+  confirm.disabled = !total;
+  confirm.textContent = total ? "Import " + plural(total, "transaction") : "Import";
+  if (!current) {
+    const missing = importDraft.error || (importDraft.pdf?.needsMonth && !importDraft.month
+      ? "Choose the statement month for dates printed without a year."
+      : "Select the date column and an amount, debit or credit column.");
+    result.innerHTML = '<p class="error-text">' + escape(missing) + '</p>';
     return;
   }
-  const preview = calculateImport();
-  importDraft.result = preview;
-  const { entries, issues } = preview;
+  const entries = batch.entries.slice(current.start, current.start + current.count);
+  const issues = current.issues;
   const warnings = [];
   if (issues.duplicates) warnings.push(plural(issues.duplicates, "duplicate") + " skipped");
   if (issues.foreign) warnings.push(plural(issues.foreign, "non-MYR row") + " skipped");
@@ -522,12 +632,11 @@ function showImportResult() {
   const expenses = entries.filter(entry => entry.type === "expense").reduce((sum, entry) => sum + entry.cents, 0);
   result.innerHTML = '<p class="preview-summary"><strong>' + plural(entries.length, "new transaction") + '</strong>' +
     (entries.length ? ' · ' + money(expenses) + ' in expenses' : '') + (warnings.length ? '<br>' + warnings.join(' · ') : '') + '</p>' +
-    (entries.length ? '<div class="preview-table"><table><thead><tr><th>Date</th><th>Merchant</th><th>Type</th><th>Amount</th></tr></thead><tbody>' +
-      entries.slice(0, 4).map(entry => '<tr><td>' + formatDate(entry.date) + '</td><td>' + escape(entry.merchant) +
-        '</td><td>' + (entry.type === "expense" ? "Expense" : entry.type === "income" ? "Income" : "Transfer") + '</td><td>' +
-        money(entry.cents) + '</td></tr>').join("") + '</tbody></table></div>' : "");
-  confirm.disabled = !entries.length;
-  confirm.textContent = entries.length ? "Import " + plural(entries.length, "transaction") : "Import";
+    (entries.length ? '<div class="preview-table"><table><thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th>Amount</th></tr></thead><tbody>' +
+      entries.slice(0, 6).map(entry => '<tr><td>' + formatDate(entry.date) + '</td><td>' + escape(entry.merchant) +
+        '</td><td><span class="preview-category">' + categoryArt(entry.category) + escape(entry.category) + '</span></td><td>' +
+        money(entry.cents) + '</td></tr>').join("") + '</tbody></table></div>' : "") +
+    (entries.length > 6 ? '<p class="form-hint">Showing the first six transactions in this file.</p>' : "");
 }
 
 function commitImport() {
@@ -535,7 +644,7 @@ function commitImport() {
     updateImportError("The browser’s saved ledger couldn’t be read. The import was not saved.");
     return;
   }
-  const { entries } = calculateImport();
+  const { entries, imports } = calculateBatch();
   if (!entries.length) {
     showImportResult();
     return;
@@ -543,7 +652,12 @@ function commitImport() {
   const next = {
     ...state, started: true,
     entries: [...state.entries, ...entries.map(entry => ({ ...entry, id: makeId() }))],
-    history: [{ name: importDraft.name, source: sourceName(), date: Ledger.localToday(), count: entries.length }, ...state.history]
+    history: [
+      ...imports.filter(record => record.count).map(record => ({
+        name: record.item.name, source: sourceName(record.item), date: Ledger.localToday(), count: record.count
+      })),
+      ...state.history
+    ]
   };
   if (!saveState(next)) {
     updateImportError("The browser couldn’t save this import. Free up browser storage and try again.");
@@ -554,7 +668,8 @@ function commitImport() {
   $("#import-dialog").close();
   if (page === "imports") location.hash = "overview";
   else render();
-  showToast(plural(entries.length, "transaction") + " imported.");
+  showToast(plural(entries.length, "transaction") + " imported from " +
+    plural(imports.filter(record => record.count).length, "file") + ".");
 }
 
 function makeId() {
@@ -595,7 +710,7 @@ $("#edit-form").addEventListener("submit", event => {
   else {
     const rules = { ...state.rules };
     if ($("#remember-category").checked && !["Unnamed transaction", "Other"].includes(entry.merchant) && type === "expense") {
-      rules[Ledger.normalize(entry.merchant)] = category;
+      rules[Ledger.merchantKey(entry.merchant)] = category;
     }
     if (!saveState({ ...state, entries: nextEntries, rules })) {
       $("#edit-description").textContent = "This change couldn’t be saved in your browser. Try again.";
@@ -634,7 +749,12 @@ document.addEventListener("click", event => {
       showToast("Your ledger is ready for an import.");
       break;
     case "choose-file": $("#import-file").click(); break;
-    case "back-to-file": renderImportStart(); break;
+    case "remove-file":
+      importBatch = importBatch.filter(item => item !== importDraft);
+      importDraft = importBatch[0];
+      if (importDraft) renderImportPreview();
+      else renderImportStart();
+      break;
     case "confirm-import": commitImport(); break;
     case "show-more": pageCount++; updateFilteredTable(); break;
   }
@@ -655,7 +775,22 @@ document.addEventListener("change", event => {
     updateFilteredTable();
   }
   if (target.id === "edit-category") $("#edit-category-art").innerHTML = categoryArt(target.value);
-  if (target.id === "import-file") selectFile(target.files[0]);
+  if (target.id === "import-file") selectFiles(target.files);
+  if (target.id === "review-file") {
+    importDraft = importBatch[Number(target.value)];
+    renderImportPreview();
+    $("#review-file").focus();
+  }
+  if (target.id === "review-source") {
+    importDraft.source = target.value;
+    $("#import-sign").value = defaultSign(importDraft);
+    showImportResult();
+  }
+  if (target.id === "statement-month") {
+    importDraft.month = target.value;
+    importDraft.table = Statements.pdfTable(importDraft.pdf, importDraft.month);
+    showImportResult();
+  }
   if (target.id === "import-date-order") {
     importDraft.order = target.value;
     showImportResult();
@@ -688,10 +823,10 @@ for (const name of ["dragover", "dragleave", "drop"]) {
     if (!zone) return;
     event.preventDefault();
     zone.classList.toggle("dragover", name === "dragover");
-    if (name === "drop") selectFile(event.dataTransfer.files[0]);
+    if (name === "drop") selectFiles(event.dataTransfer.files);
   });
 }
-$("#import-dialog").addEventListener("close", () => { readingFile++; });
+$("#import-dialog").addEventListener("close", () => { readingFile++; cancelUnlock?.(); });
 window.addEventListener("hashchange", navigate);
 window.addEventListener("storage", event => {
   if (event.key !== storageKey || !refreshState()) return;

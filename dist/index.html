@@ -11,6 +11,7 @@
   <link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script src="ledger.js" defer></script>
+  <script src="statements.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -44,7 +45,7 @@
               <select id="month" aria-label="Spending month"></select>
               <i class="icon chevron" aria-hidden="true">&#xe136;</i>
             </label>
-            <button class="button button-primary" type="button" data-action="import"><i class="icon" aria-hidden="true">&#xe4c0;</i>Import transactions</button>
+            <button class="button button-primary" type="button" data-action="import"><i class="icon" aria-hidden="true">&#xe4c0;</i>Import statements</button>
           </div>
         </header>
         <div id="storage-warning" class="notice" role="status" hidden></div>
@@ -60,8 +61,8 @@
     <div class="modal-heading">
       <span class="modal-symbol"><i class="icon" aria-hidden="true">&#xe4c0;</i></span>
       <button class="icon-button modal-close" type="button" data-close="import-dialog" aria-label="Close import"><i class="icon" aria-hidden="true">&#xe4f6;</i></button>
-      <h2 id="import-title">Import transactions</h2>
-      <p id="import-description">Add a CSV export from Spendee or your bank.</p>
+      <h2 id="import-title">Import statements</h2>
+      <p id="import-description">Add the statements you want to import.</p>
     </div>
     <div id="import-body" class="modal-body"></div>
     <div id="import-footer" class="modal-footer"></div>

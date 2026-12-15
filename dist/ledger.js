@@ -3,8 +3,8 @@
 const Ledger = (() => {
   const categories = ["Lunch", "Dinner", "Snacks", "Dining", "Groceries", "Transport", "Shopping", "Bills", "Entertainment", "Health", "Other", "Income", "Transfers"];
   const aliases = {
-    date: ["date", "transaction date", "trans date", "txn date", "transaction datetime", "date time", "posting date", "posted date", "value date", "tarikh", "tarikh transaksi", "tarikh urus niaga"],
-    merchant: ["merchant", "merchant name", "payee", "description", "transaction description", "transaction details", "transaction particulars", "particulars", "butiran", "keterangan", "recipient", "narration", "name", "title"],
+    date: ["date", "transaction date", "trans date", "txn date", "transaction datetime", "transaction date time", "date time", "posting date", "posted date", "value date", "tarikh", "tarikh transaksi", "tarikh urus niaga"],
+    merchant: ["merchant", "merchant name", "payee", "description", "transaction description", "transaction details", "transaction particulars", "particulars", "details", "butiran", "keterangan", "recipient", "narration", "name", "title"],
     note: ["note", "notes", "remarks", "remark", "reference note", "memo", "catatan"],
     amount: ["amount", "transaction amount", "total amount", "amount myr", "amount rm", "transaction amount myr", "transaction amount rm", "jumlah", "amaun", "amaun rm"],
     debit: ["debit", "debit amount", "debit myr", "debit rm", "withdrawal", "withdrawals", "money out", "paid out", "outflow", "pengeluaran"],
@@ -15,7 +15,7 @@ const Ledger = (() => {
     currency: ["currency", "currency code", "mata wang"],
     mainAmount: ["amount in main currency", "main currency amount", "converted amount"],
     mainCurrency: ["main currency", "base currency"],
-    reference: ["reference", "reference number", "reference no", "transaction reference", "transaction id", "reference id", "txn id", "no rujukan", "nombor rujukan"]
+    reference: ["reference", "reference number", "reference no", "transaction reference", "transaction id", "reference id", "txn id", "order id", "no rujukan", "nombor rujukan"]
   };
 
   function normalize(value) {
@@ -150,25 +150,33 @@ const Ledger = (() => {
     const key = normalize(merchant);
     if (/\b(lunch|nasi campur|nasi lemak|nasi kandar)\b/.test(key)) return "Lunch";
     if (/\b(dinner|steamboat|hotpot|supper)\b/.test(key)) return "Dinner";
-    if (/\b(coffee|cafe|tea|tealive|starbucks|zus|bakery|bake|boba|snack|dessert)\b/.test(key)) return "Snacks";
-    if (/\b(food|restaurant|restoran|kedai makan|grabfood|foodpanda|kopitiam|ayam|mamak)\b/.test(key)) return "Dining";
-    if (/\b(grocery|groceries|supermarket|jaya grocer|lotus|mydin|aeon|village grocer|99 speedmart)\b/.test(key)) return "Groceries";
-    if (/\b(shell|petronas|caltex|petrol|grabcar|parking|rapid kl|rapidkl|transit|toll|ktmb|fuel)\b/.test(key)) return "Transport";
-    if (/\b(shopee|lazada|uniqlo|shopping|department store)\b/.test(key)) return "Shopping";
-    if (/\b(tnb|maxis|celcomdigi|unifi|utilities|internet|electricity|mobile bill)\b/.test(key)) return "Bills";
-    if (/\b(cinema|gsc|netflix|spotify|steam)\b/.test(key)) return "Entertainment";
-    if (/\b(watsons|guardian|pharmacy|clinic|klinik|hospital)\b/.test(key)) return "Health";
+    if (/\b(coffee|cafe|tea|tealive|starbucks|zus|bakery|bake|boba|snack|dessert|mixue|llaollao|secret recipe|familymart)\b/.test(key)) return "Snacks";
+    if (/\b(food|restaurant|restoran|kedai makan|grabfood|foodpanda|kopitiam|ayam|mamak|mcdonald|mcdonalds|kfc|sushi|pizza|subway|marrybrown|burger)\b/.test(key)) return "Dining";
+    if (/\b(grocery|groceries|supermarket|jaya grocer|lotus|mydin|aeon big|village grocer|99 speedmart|econsave|giant|ben s independent grocer|mercato|nsk)\b/.test(key)) return "Groceries";
+    if (/\b(shell|petronas|caltex|petrol|grabcar|parking|rapid kl|rapidkl|transit|toll|ktmb|fuel|petron|mrt|lrt|monorail|parkir|rfid|paydirect|airasia ride)\b/.test(key)) return "Transport";
+    if (/\b(shopee|lazada|uniqlo|shopping|department store|mr diy|daiso|courts|decathlon|senheng|ikea|aeon)\b/.test(key)) return "Shopping";
+    if (/\b(tnb|tenaga nasional|maxis|celcomdigi|celcom|digi|unifi|utilities|internet|electricity|mobile bill|air selangor|indah water|astro|yes 5g|u mobile)\b/.test(key)) return "Bills";
+    if (/\b(cinema|gsc|tgv|netflix|spotify|steam|disney plus|youtube premium|playstation)\b/.test(key)) return "Entertainment";
+    if (/\b(watsons|guardian|pharmacy|farmasi|clinic|klinik|hospital|alpro|caring pharmacy|dental)\b/.test(key)) return "Health";
     return "Other";
+  }
+
+  function merchantKey(merchant) {
+    const key = normalize(merchant);
+    return key.replace(/^(?:(?:debit card purchase|credit card purchase|duitnow qr|pos purchase|card purchase|visa purchase|qr payment|e wallet payment) +)+/, "") || key;
   }
 
   function categoryFor(raw, merchant, type, rules) {
     if (type === "transfer") return "Transfers";
     if (type === "income") return "Income";
-    const rule = rules[normalize(merchant)];
+    const rule = rules[merchantKey(merchant)] || rules[normalize(merchant)];
     if (typeof rule === "string" && !["Income", "Transfers"].includes(rule)) return rule;
     const value = String(raw ?? "").trim().slice(0, 60);
     const key = normalize(value);
-    if (/^(food drink|food drinks|food and drinks|restaurants|eating out|food|restaurant)$/.test(key)) return "Dining";
+    if (/^(food drink|food drinks|food and drinks|restaurants|eating out|food|restaurant)$/.test(key)) {
+      const guessed = classify(merchant);
+      return ["Lunch", "Dinner", "Snacks"].includes(guessed) ? guessed : "Dining";
+    }
     if (value && !["other", "others", "uncategorized", "uncategorised", "unknown"].includes(key)) {
       return categories.find(category => normalize(category) === key) || value;
     }
@@ -177,8 +185,17 @@ const Ledger = (() => {
 
   function fingerprint(entry) {
     const account = normalize(entry.account);
-    if (entry.reference) return JSON.stringify(["ref", account, entry.reference.trim().toLowerCase()]);
+    if (entry.reference) return JSON.stringify(["ref", account, entry.reference.trim().toLowerCase(), entry.date, entry.cents, normalize(entry.merchant)]);
     return JSON.stringify([account, entry.date, entry.cents, entry.originalType || entry.type, normalize(entry.merchant)]);
+  }
+
+  function statementTransfer(merchant, rawType, source) {
+    const description = normalize(merchant);
+    const type = normalize(rawType);
+    if (/\b(own account transfer|transfer between own accounts|credit card repayment|credit card payment|payment to credit card|cc payment|card bill payment|bayaran kad kredit|e wallet top up|ewallet top up|e wallet reload|ewallet reload|tng top up|tng reload|tng ewallet reload|touch n go reload|touch n go top up)\b/.test(description)) return true;
+    if (source === "Credit card" && /\b(payment received|pymt received|payment thank you|thank you payment|payment via|autopayment received|auto debit payment|online payment|bayaran diterima)\b/.test(description)) return true;
+    if (source === "Touch ’n Go" && /\b(reload|top up|topup|add money|tambah nilai|cash in)\b/.test(description + " " + type)) return true;
+    return false;
   }
 
   function importEntries(table, options, existing, rules) {
@@ -215,7 +232,7 @@ const Ledger = (() => {
       const rawType = readType(get("type"));
       const explicitType = rawType === "transfer" && options.source !== "Spendee" ? "" : rawType;
       const knownTransfer = /^(transfer|transfers|own accounts|own account transfer)$/.test(normalize(rawCategory)) ||
-        /\b(own account transfer|transfer between own accounts|credit card repayment|credit card payment|e wallet top up|ewallet top up|tng top up|tng ewallet reload)\b/.test(normalize(merchant));
+        statementTransfer(merchant, get("type"), options.source);
       const type = knownTransfer || explicitType === "transfer" ? "transfer" :
         explicitType || (debit?.cents ? "expense" : credit?.cents ? "income" :
           sourceAmount.stated ? readType(sourceAmount.stated) :
@@ -229,7 +246,8 @@ const Ledger = (() => {
         merchant, account, date, type, originalType: type,
         cents: isMYR ? sourceAmount.cents : amount.cents,
         category: categoryFor(rawCategory, merchant, type, rules),
-        reference: get("reference").slice(0, 120)
+        reference: get("reference").slice(0, 120),
+        source: options.source
       };
       const key = fingerprint(entry);
       const seen = batchCounts.get(key) || 0;
@@ -241,6 +259,23 @@ const Ledger = (() => {
       entries.push(entry);
     }
     return { entries, issues };
+  }
+
+  function matchWalletFunding(entries, previous = []) {
+    const combined = [...previous, ...entries];
+    const reloads = combined.filter(entry => entry.source === "Touch ’n Go" && entry.type === "transfer" &&
+      /\b(reload|top up|topup|add money|tambah nilai|cash in)\b/.test(normalize(entry.merchant)));
+    const candidates = new Set(combined.filter(entry => entry.type === "expense" && entry.source !== "Touch ’n Go" &&
+      /\b(touch n go|tng ewallet)\b/.test(normalize(entry.merchant)) &&
+      !/\b(toll|parking|paydirect|rfid|travel)\b/.test(normalize(entry.merchant))));
+    const match = (a, b) => a.cents === b.cents && normalize(a.account) !== normalize(b.account) &&
+      Math.abs(Date.parse(a.date) - Date.parse(b.date)) <= 86400000;
+    return entries.map(entry => {
+      if (!candidates.has(entry)) return entry;
+      const matches = reloads.filter(reload => match(reload, entry));
+      if (matches.length !== 1 || [...candidates].filter(candidate => match(matches[0], candidate)).length !== 1) return entry;
+      return { ...entry, type: "transfer", category: "Transfers" };
+    });
   }
 
   function monthStats(entries, month, today) {
@@ -309,7 +344,7 @@ const Ledger = (() => {
     })));
   }
 
-  return { categories, normalize, readTable, localToday, readDate, readMoney, importEntries, monthStats, earlierMonth, sampleEntries };
+  return { categories, normalize, merchantKey, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, monthStats, earlierMonth, sampleEntries };
 })();
 
 if (typeof module !== "undefined") module.exports = Ledger;
