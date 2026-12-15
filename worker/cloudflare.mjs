@@ -57,7 +57,7 @@ async function asset(request, env, pathname) {
   const response = new Response(original.body, original);
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("X-Frame-Options", "DENY");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.headers.set("Referrer-Policy", "no-referrer");
   if (pathname.endsWith(".html")) {
     response.headers.set("Cache-Control", "no-store");
     if (env.WORKER_VERSION?.id) response.headers.set("X-DuitLedger-Version", env.WORKER_VERSION.id);
@@ -75,7 +75,7 @@ export default {
     }
     try {
       if (pathname.startsWith("/hooks/telegram/")) return await telegramWebhook(request, env, pathname.slice(16));
-      if (pathname === "/auth/confirm") return await confirmEmail(request, env);
+      if (pathname === "/api/auth/confirm") return await confirmEmail(request, env);
       if (["/api/auth/login", "/api/auth/signup", "/api/auth/logout"].includes(pathname)) {
         return await authenticate(request, env, pathname.split("/").at(-1));
       }
@@ -98,11 +98,8 @@ export default {
       }
       if (!["GET", "HEAD"].includes(request.method)) return json({ error: "Method not allowed." }, 405);
       if (pathname === "/login/" || pathname === "/signup/") return redirect(pathname.slice(0, -1));
-      if (["/login", "/signup", "/auth.html"].includes(pathname)) return await asset(request, env, "/auth.html");
-      if (pathname === "/" || pathname === "/index.html") {
-        const session = await currentSession(request, env);
-        if (!session) return redirect("/login");
-        return setSession(await asset(request, env, "/index.html"), session.tokens);
+      if (["/", "/index.html", "/login", "/signup", "/auth.html", "/auth/confirm"].includes(pathname)) {
+        return await asset(request, env, "/index.html");
       }
       return await asset(request, env, pathname);
     } catch (error) {

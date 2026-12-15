@@ -99,8 +99,8 @@ test("signup, private ledger, and paired Telegram delivery", async t => {
     }), env);
   }
 
-  assert.equal((await request("/")).headers.get("Location"), "/login");
-  assert.equal(await (await request("/signup")).text(), "asset /auth.html");
+  for (const path of ["/", "/login", "/auth/confirm"]) assert.equal(await (await request(path)).text(), "asset /index.html");
+  assert.equal(await (await request("/signup")).text(), "asset /index.html");
   assert.equal((await request("/api/ledger")).status, 401);
   const credentials = { email: "alice@example.test", password: "test-pass-123" };
   assert.equal((await request("/api/auth/signup", { method: "POST", data: credentials, extra: { Origin: "https://other.test" } })).status, 403);
@@ -161,10 +161,10 @@ test("confirmation links, refresh rotation and sign-out", async t => {
     loggedOut = true;
     return new Response(null, { status: 204 });
   });
-  const invalid = await request("/auth/confirm?type=email");
+  const invalid = await request("/api/auth/confirm?type=email");
   assert.equal(invalid.headers.get("Location"), "/login?confirmation=invalid");
   assert.equal(invalid.headers.has("Set-Cookie"), false);
-  const verified = await request("/auth/confirm?type=email&token_hash=test-code");
+  const verified = await request("/api/auth/confirm?type=email&token_hash=test-code");
   assert.equal(verified.headers.get("Location"), "/");
   const refreshed = await request("/api/ledger", { headers: { Cookie: "__Host-duitledger-refresh=old-refresh" } });
   assert.equal((await refreshed.json()).accountId, alice);
@@ -244,4 +244,20 @@ test("the account pages identify the active Cloudflare deployment", async () => 
     assert.equal(response.headers.get("X-DuitLedger-Version"), "version-id");
     assert.equal(response.headers.get("Cache-Control"), "no-store");
   }
+});
+
+test("the Worker verifies SDK tokens and rejects invalid bearer credentials even with a cookie", async t => {
+  const env = { SUPABASE_URL: "https://supabase.test", SUPABASE_PUBLISHABLE_KEY: "test-public" };
+  t.mock.method(globalThis, "fetch", async (input, options) => {
+    assert.equal(new URL(input).pathname, "/auth/v1/user");
+    return options.headers.Authorization === "Bearer sdk-token"
+      ? Response.json({ id: alice }) : Response.json({}, {status:401});
+  });
+  const status = (token, account = alice) => worker.fetch(new Request(site + "/api/telegram/status", {
+    headers: { Authorization: "Bearer " + token, Cookie: "__Host-duitledger-access=sdk-token",
+      "X-DuitLedger-Account": account }
+  }), env);
+  assert.equal((await status("invalid")).status, 401);
+  assert.equal((await status("sdk-token", bob)).status, 412);
+  assert.equal((await status("sdk-token")).status, 200);
 });

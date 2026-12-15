@@ -308,4 +308,4 @@ const Ledger = (() => {
   return { categories, normalize, merchantKey, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, monthStats, earlierMonth };
 })();
 
-if (typeof module !== "undefined") module.exports = Ledger;
+export default Ledger;

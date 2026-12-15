@@ -14,10 +14,13 @@ DuitLedger tracks spending in Malaysian ringgit from bank, card, Spendee, and To
 
 The browser reads the files and sends the ledger, merchant rules and import history to Supabase. PDF passwords stay in the browser. Telegram receives any files you send through its bot. Use the direct upload option if you prefer to keep PDFs off Telegram.
 
-## Backend architecture
+## React app and backend
+
+React 19 and TypeScript render the account screens, dashboard, charts and transaction editor. Vite bundles the app from `src/main.tsx`. The statement reader, import dialog and Telegram inbox use JavaScript modules. Static assets live under `public/`. Vite generates `dist/` at build time.
+
 
 - **Cloudflare Workers** serves the dashboard, signup and login pages, authenticated API, and Telegram webhook.
-- **Supabase Auth** verifies email and manages email-and-password accounts. The Worker keeps session credentials in secure, HTTP-only cookies.
+- **Supabase Auth** verifies email and manages email-and-password accounts. The React app uses the Supabase SDK directly for authentication and ledger access. Sessions use sessionStorage in the browser tab. Users on the previous cookie-based version should sign in again. The Worker verifies the access token on Telegram requests.
 - **Supabase Postgres** stores each user's ledger and Telegram inbox. Row-level security restricts ledger reads to the owner. Saved revisions protect against overwriting newer data from another tab or device.
 - **Telegram** pairs a bot with an account using a link that expires after 30 minutes. The Worker encrypts each bot token with a hosting secret, checks Telegram's webhook secret, and queues documents from the paired sender. It retrieves PDFs on demand. The browser still reads and categorises the statements.
 
@@ -29,7 +32,7 @@ The project URL in `wrangler.jsonc` is `https://anyfuhucbxlvvxexidgv.supabase.co
 
 1. Both migrations have already been applied to the project above. For a new project, run the files under `supabase/migrations/` in timestamp order using Supabase CLI or SQL Editor. Keep `duitledger_private` outside the exposed Data API schemas.
 2. Enable the Email provider with **Confirm email** turned on. Set the Supabase **Site URL** to `https://duitledger.ashrafhuzairie.workers.dev` for this deployment.
-3. In the **Confirm signup** email template, use the following confirmation link so the Worker can exchange the token for an authenticated session.
+3. In the **Confirm signup** email template, use the following confirmation link so the React app can exchange the token for an authenticated session.
 
 ```html
 <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email">Confirm your email</a>
@@ -50,11 +53,19 @@ In **Workers & Pages → duitledger → Settings → Build**, connect `Ashrafhuz
 | Build command | `npm test && npm run build` |
 | Deploy command | `npx wrangler deploy` |
 
-The build runs its own tests before publishing. Wrangler uses `wrangler.jsonc` to package `worker/cloudflare.mjs` and the assets in `dist`. Uploading only the assets leaves the login pages and API unavailable. Check the deployment status in Cloudflare, then run `npm run verify:live` to verify the live site.
+The build runs its own tests before publishing. Wrangler uses `wrangler.jsonc` to package `worker/cloudflare.mjs` and the assets in `dist`. Deploy the Worker together with its assets for account routes and Telegram. Check the deployment status in Cloudflare, then run `npm run verify:live` to verify the live site.
 
 **Runtime configuration**
 
-The production origin, Supabase URL and [publishable client key](https://supabase.com/docs/guides/getting-started/api-keys) are public configuration in `wrangler.jsonc`. The Worker uses that key only on the configured production origin. For another deployment, replace all three values. For local development, copy `.dev.vars.example` to `.dev.vars`, set a test project URL and publishable key and run `npx wrangler dev`.
+The production origin, Supabase URL and [publishable client key](https://supabase.com/docs/guides/getting-started/api-keys) are public configuration in `wrangler.jsonc`. The Worker uses that key only on the configured production origin. For another deployment, replace all three values. Vite uses the public URL and key from this file by default, including in local builds. To override them, set both `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in Cloudflare **Build variables** or a local `.env.local` based on `.env.example`. Rebuild after changing these values. Never put secrets in Vite variables.
+
+### Local development
+
+Use Node 22.12+ or 24. Before working with test data, point both the frontend and Worker to the same test project. Copy `.env.example` to `.env.local` for Vite and `.dev.vars.example` to `.dev.vars` for the Worker. Set the URL and publishable key in each. Configure the test project's confirmation URL for your local origin.
+
+Run `npm ci` and `npm run dev` for the frontend. To include Telegram API routes, run `npm run build` and `npm run dev:worker` in a second terminal. Vite proxies `/api` to port 8787. Telegram delivery requires a public HTTPS webhook.
+
+### Worker secrets
 
 For Telegram only, add `SUPABASE_SERVICE_ROLE_KEY` and `TELEGRAM_ENCRYPTION_KEY` to the Worker under **Settings → Variables and Secrets** as secrets. Sign-in and direct imports work independently of Telegram.
 

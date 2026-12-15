@@ -1,7 +1,6 @@
-"use strict";
+import ledger from "./ledger.js";
 
 const Statements = (() => {
-  const ledger = typeof module === "undefined" ? Ledger : require("./ledger.js");
   const sourceLabels = {
     auto: "Detect automatically",
     bank: "Bank account",
@@ -49,7 +48,7 @@ const Statements = (() => {
     if (!spreadsheetLibrary) {
       spreadsheetLibrary = new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        script.src = "spreadsheet/xlsx.full.min.js";
+        script.src = "/spreadsheet/xlsx.full.min.js";
         script.onload = () => resolve(window.XLSX);
         script.onerror = () => {
           spreadsheetLibrary = null;
@@ -66,12 +65,12 @@ const Statements = (() => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const magic = Array.from(bytes.slice(0, 4)).join(",");
     if (magic === "37,80,68,70") {
-      const pdf = await import("./pdf/pdf.min.mjs");
-      pdf.GlobalWorkerOptions.workerSrc = new URL("pdf/pdf.worker.min.mjs", document.baseURI).href;
+      const pdfPath="/pdf/pdf.min.mjs"; const pdf = await import(/* @vite-ignore */ pdfPath);
+      pdf.GlobalWorkerOptions.workerSrc = new URL("/pdf/pdf.worker.min.mjs", document.baseURI).href;
       const task = pdf.getDocument({
         data: bytes, isEvalSupported: false, disableFontFace: true, useSystemFonts: false,
-        standardFontDataUrl: new URL("pdf/standard_fonts/", document.baseURI).href,
-        cMapUrl: new URL("pdf/cmaps/", document.baseURI).href, cMapPacked: true
+        standardFontDataUrl: new URL("/pdf/standard_fonts/", document.baseURI).href,
+        cMapUrl: new URL("/pdf/cmaps/", document.baseURI).href, cMapPacked: true
       });
       task.onPassword = (unlock, reason) => {
         askPassword(reason === pdf.PasswordResponses.INCORRECT_PASSWORD).then(password => {
@@ -268,4 +267,4 @@ const Statements = (() => {
   return { sourceLabels, identifySource, positionText, extractPdfRows, pdfTable, read };
 })();
 
-if (typeof module !== "undefined") module.exports = Statements;
+export default Statements;

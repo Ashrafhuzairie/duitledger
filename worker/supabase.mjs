@@ -81,12 +81,15 @@ export function setSession(response, tokens) {
 }
 
 export async function currentSession(request, env) {
-  const access = getCookie(request, accessCookie);
+  const authorization = request.headers.get("Authorization");
+  const access = authorization === null ? getCookie(request, accessCookie) :
+    /^Bearer ([^\s]+)$/i.exec(authorization)?.[1];
   if (access) {
     const { response, payload } = await sb(env, "/auth/v1/user", { access });
     if (response.ok && payload?.id) return { access, user: payload };
     if (response.status >= 500) throw new HttpError("Sign-in service is temporarily unavailable.", 502);
   }
+  if (authorization !== null) return null;
   const refresh = getCookie(request, refreshCookie);
   if (!refresh) return null;
   const { response, payload } = await sb(env, "/auth/v1/token?grant_type=refresh_token", {

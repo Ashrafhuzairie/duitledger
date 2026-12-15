@@ -6,3 +6,6 @@
 .wrangler/
 node_modules/
 supabase/.temp/
+
+/dist/
+!.env.example
