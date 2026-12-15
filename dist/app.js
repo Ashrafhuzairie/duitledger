@@ -351,7 +351,7 @@ function emptyTransactions(filtered = false) {
   return '<div class="empty"><span class="metric-icon">' + icon(filtered ? "search" : "receipt") +
     '</span><h3>' + title + '</h3><p>' + info + '</p>' +
     (filtered ? "" : '<button class="button button-primary" type="button" data-action="import">' + icon("upload") +
-      'Import transactions</button>') + '</div>';
+      'Import statements</button>') + '</div>';
 }
 
 function table(entries) {
@@ -359,14 +359,16 @@ function table(entries) {
     const text = entry.type === "expense" ? "−" + money(entry.cents) : entry.type === "income" ? "+" + money(entry.cents) : money(entry.cents);
     return '<tr style="--category-tone:' + categoryTone(entry.category) +
       '"><td><span class="transaction-merchant"><span class="transaction-icon">' + categoryArt(entry.category) + '</span>' +
-      escape(entry.merchant) + '</span></td><td class="date-cell"><time datetime="' + entry.date + '">' + formatDate(entry.date) +
+      '<span class="transaction-description"><span>' + escape(entry.merchant) + '</span><small class="transaction-meta">' +
+      formatDate(entry.date) + ' · ' + escape(entry.account) +
+      '</small></span></span></td><td class="date-cell"><time datetime="' + entry.date + '">' + formatDate(entry.date) +
       '</time></td><td class="account-cell">' + escape(entry.account) + '</td><td><button type="button" class="category-chip" data-edit="' +
       escape(entry.id) + '" aria-label="Edit ' + escape(entry.merchant) + ' category, ' + escape(entry.category) +
       '">' + escape(entry.category) + '</button></td><td class="amount-cell' + (entry.type === "income" ? ' amount-income' : '') + '">' +
       text + '</td></tr>';
   });
   return '<div class="table-wrap"><table><caption class="visually-hidden">Transactions for ' + months(month) +
-    '</caption><thead><tr><th scope="col">Merchant</th><th scope="col">Date</th><th scope="col" class="account-head">Account</th>' +
+    '</caption><thead><tr><th scope="col">Merchant</th><th scope="col" class="date-head">Date</th><th scope="col" class="account-head">Account</th>' +
     '<th scope="col">Category</th><th scope="col">Amount</th></tr></thead><tbody>' + rows.join("") + '</tbody></table></div>';
 }
 
