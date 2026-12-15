@@ -116,3 +116,50 @@
   --hue-shopping: 115deg;
   --hue-other: 168deg;
 }
+
+:root[data-theme="blue"] {
+  --ink: #14254c;
+  --muted: #51648a;
+  --accent: #214fc6;
+  --accent-strong: #153b9b;
+  --hero-end: #265acb;
+  --hero-ink: #ffffff;
+  --paper: #ffffff;
+  --bg: #f4f7fd;
+  --line: #e1e9f7;
+  --chart-fill: #d7e6ff;
+  --chart-fade: #f5f9ff;
+  --chart-guide: #90aefa;
+  --tone-lunch: #4e79db;
+  --tone-dinner: #3658a7;
+  --tone-snacks: #80a7ec;
+  --tone-dining: #567cd3;
+  --tone-groceries: #214fc6;
+  --tone-transport: #6a8fea;
+  --tone-shopping: #8caaf1;
+  --tone-bills: #2855b1;
+  --tone-entertainment: #5e78bc;
+  --tone-health: #468bc3;
+  --tone-other: #b9caec;
+  --tone-income: #376dc7;
+  --tone-transfers: #5878ab;
+  --tone-travel: #5a9cdd;
+  --tone-home: #4c73c1;
+  --tone-gifts: #89a2df;
+  --hue-lunch: 0deg;
+  --hue-dinner: 0deg;
+  --hue-snacks: 0deg;
+  --hue-dining: 0deg;
+  --hue-groceries: 0deg;
+  --hue-transport: 0deg;
+  --hue-shopping: 0deg;
+  --hue-bills: 0deg;
+  --hue-entertainment: 0deg;
+  --hue-health: 0deg;
+  --hue-other: 0deg;
+  --hue-income: 0deg;
+  --hue-transfers: 0deg;
+  --hue-travel: 0deg;
+  --hue-home: 0deg;
+  --hue-gifts: 0deg;
+}

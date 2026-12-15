@@ -6,7 +6,8 @@
   const backgrounds = {
     citrus: "#f4f5ef",
     mint: "#eff2fc",
-    plum: "#f9f0e9"
+    plum: "#f9f0e9",
+    blue: "#f4f7fd"
   };
   const root = document.documentElement;
   const themeColor = document.querySelector('meta[name="theme-color"]');

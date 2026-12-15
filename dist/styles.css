@@ -345,6 +345,7 @@ td:first-child{min-width:180px}
 .theme-option-citrus{--swatch-first:#146456;--swatch-second:#d76960;--swatch-third:#e8a235}
 .theme-option-mint{--swatch-first:#473d96;--swatch-second:#32a68b;--swatch-third:#5391d5}
 .theme-option-plum{--swatch-first:#65395e;--swatch-second:#bd644f;--swatch-third:#738f73}
+.theme-option-blue{--swatch-first:#214fc6;--swatch-second:#81a7f4;--swatch-third:#fff}
 @media (max-width:650px){
  .theme-picker summary{padding-inline:10px;gap:5px}
  .theme-picker{align-self:center}
