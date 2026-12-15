@@ -37,15 +37,20 @@ The project URL in `wrangler.jsonc` is `https://anyfuhucbxlvvxexidgv.supabase.co
 
 ### 2. Cloudflare
 
-[Deploy DuitLedger](https://github.com/Ashrafhuzairie/duitledger/actions/workflows/deploy.yml) runs on each push to `main`. It installs the locked dependencies, runs the tests, checks the Wrangler bundle and publishes the Worker together with the `dist` assets. A final check verifies the login redirect, both account pages, signed-out ledger protection and the published JavaScript. The production Worker is named `duitledger`.
+[GitHub Actions](https://github.com/Ashrafhuzairie/duitledger/actions/workflows/checks.yml) runs tests and checks the Wrangler bundle on pushes to `main`. It needs no Cloudflare credentials. Cloudflare Workers Builds handles deployment independently.
 
-**One-time GitHub setup**
+**One-time Cloudflare setup**
 
-1. In Cloudflare, copy the account ID for the account that owns the Worker. Create an [API token for Workers deployment](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) scoped to that account. The deployment uses a workers.dev hostname and needs no custom DNS changes.
-2. Open the repository’s **Settings → Secrets and variables → Actions**. Use **New repository secret** to add `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`. Keep the API token out of Git, build output and chat.
-3. In **Actions → Deploy DuitLedger**, choose **Run workflow** on `main`. A new push to `main` also starts a deployment. If the initial run failed before the secrets were set, re-run it after setup.
+In **Workers & Pages → duitledger → Settings → Build**, connect `Ashrafhuzairie/duitledger` and enable automatic builds on pushes to the production branch. Use the following [Workers Builds settings](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/).
 
-Use one production publisher. If Cloudflare Workers Builds already deploys the same branch, avoid duplicate automatic deployments. For a native Cloudflare build, the project root is the repository root, the production branch is `main`, the build command is `npm test && npm run build` and the deploy command is `npm run deploy`. The Worker entry point is `worker/cloudflare.mjs`. Deploying only the `dist` folder omits the API.
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Root directory | Repository root (`/`) |
+| Build command | `npm test && npm run build` |
+| Deploy command | `npx wrangler deploy` |
+
+The build runs its own tests before publishing. Wrangler uses `wrangler.jsonc` to package `worker/cloudflare.mjs` and the assets in `dist`. Uploading only the assets leaves the login pages and API unavailable. Check the deployment status in Cloudflare, then run `npm run verify:live` to verify the live site.
 
 **Runtime configuration**
 
