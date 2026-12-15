@@ -180,3 +180,40 @@ test("confirmation links, refresh rotation and sign-out", async t => {
   assert.equal(loggedOut, true);
   assert.equal(logout.headers.getSetCookie().filter(cookie => cookie.includes("Max-Age=0")).length, 2);
 });
+
+test("production login uses the public client key only on the configured origin", async t => {
+  const env = {
+    DUITLEDGER_ORIGIN: site, SUPABASE_URL: "https://supabase.test",
+    SUPABASE_PUBLIC_CLIENT_KEY: "sb_publishable_test"
+  };
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls++;
+    assert.equal(url.host, "supabase.test");
+    assert.equal(options.headers.apikey, env.SUPABASE_PUBLIC_CLIENT_KEY);
+    return Response.json({ error_code: "invalid_credentials" }, { status: 400 });
+  });
+  const login = origin => worker.fetch(new Request(origin + "/api/auth/login", {
+    method: "POST", headers: { Origin: origin, "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "user@example.test", password: "test-password" })
+  }), env);
+  assert.equal((await login(site)).status, 401);
+  assert.equal((await login("https://preview.test")).status, 503);
+  assert.equal(calls, 1);
+});
+
+test("new account has no transactions, rules, or import history without Telegram setup", async t => {
+  const env = { SUPABASE_URL: "https://supabase.test", SUPABASE_PUBLISHABLE_KEY: "test-public" };
+  t.mock.method(globalThis, "fetch", async url => {
+    if (url.pathname === "/auth/v1/user") return Response.json({ id: alice });
+    assert.equal(url.pathname, "/rest/v1/ledgers");
+    return Response.json([]);
+  });
+  const request = path => worker.fetch(new Request(site + path, {
+    headers: { Cookie: "__Host-duitledger-access=test", "X-DuitLedger-Account": alice }
+  }), env);
+  const { revision, data } = await (await request("/api/ledger")).json();
+  assert.deepEqual(data, empty);
+  assert.equal(revision, 0);
+  assert.equal((await (await request("/api/telegram/status")).json()).unavailable, true);
+});

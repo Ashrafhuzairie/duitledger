@@ -2,7 +2,11 @@
   "name": "duitledger",
   "main": "worker/cloudflare.mjs",
   "compatibility_date": "2025-11-20",
-  "vars": { "SUPABASE_URL": "https://anyfuhucbxlvvxexidgv.supabase.co" },
+  "vars": {
+    "SUPABASE_URL": "https://anyfuhucbxlvvxexidgv.supabase.co",
+    "SUPABASE_PUBLIC_CLIENT_KEY": "sb_publishable_S0o5E3LgpY_Ytkh8gyXMCg_57XYOj_4",
+    "DUITLEDGER_ORIGIN": "https://duitledger.ashrafhuzairie.workers.dev"
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

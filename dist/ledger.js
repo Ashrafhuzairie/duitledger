@@ -305,46 +305,7 @@ const Ledger = (() => {
     return number === 1 ? (year - 1) + "-12" : year + "-" + String(number - 1).padStart(2, "0");
   }
 
-  function sampleEntries(today) {
-    const rows = [
-      [1, "TNB Electricity", "Bills", 8600, "CIMB"],
-      [1, "Village Grocer", "Groceries", 6870, "Maybank"],
-      [2, "ZUS Coffee", "Snacks", 1280, "Touch ’n Go"],
-      [3, "Nasi Kandar Pelita", "Lunch", 1850, "Maybank"],
-      [3, "Uniqlo", "Shopping", 8990, "CIMB"],
-      [4, "Shell", "Transport", 5500, "Maybank"],
-      [5, "Restoran Hameed", "Dinner", 3260, "Maybank"],
-      [6, "Baker's Cottage", "Snacks", 1450, "Touch ’n Go"],
-      [6, "Village Grocer", "Groceries", 9320, "Maybank"],
-      [7, "Nasi Kandar Pelita", "Lunch", 2200, "Maybank"],
-      [8, "Shopee", "Shopping", 6950, "CIMB"],
-      [8, "Rapid KL", "Transport", 1000, "Touch ’n Go"],
-      [9, "Unifi", "Bills", 12900, "CIMB"],
-      [10, "Kedai Kopi Rasa", "Lunch", 2400, "Maybank"],
-      [11, "Tealive", "Snacks", 1180, "Touch ’n Go"],
-      [12, "Shell", "Transport", 6400, "Maybank"],
-      [13, "Village Grocer", "Groceries", 14950, "Maybank"],
-      [13, "Suki-Ya", "Dinner", 6290, "CIMB"],
-      [15, "Nasi Kandar Pelita", "Lunch", 1980, "Maybank"],
-      [16, "Village Grocer", "Groceries", 8290, "Maybank"],
-      [17, "ZUS Coffee", "Snacks", 1140, "Touch ’n Go"],
-      [18, "Restoran Little Heritage", "Dinner", 4600, "CIMB"],
-      [19, "Rapid KL", "Transport", 600, "Touch ’n Go"],
-      [20, "Kedai Kopi Rasa", "Lunch", 2450, "Maybank"],
-      [20, "Baker's Cottage", "Snacks", 880, "Touch ’n Go"]
-    ];
-    const month = today.slice(0, 7);
-    const last = earlierMonth(month);
-    const count = +today.slice(8);
-    return [last, month].flatMap((period, periodIndex) => rows.map(([day, merchant, category, cents, account], index) => ({
-      id: "sample-" + periodIndex + "-" + index,
-      date: period + "-" + String(periodIndex ? Math.max(1, Math.round(day * count / 20)) : day).padStart(2, "0"),
-      merchant, category, account, cents: periodIndex ? cents : Math.round(cents * 0.88),
-      type: "expense", reference: ""
-    })));
-  }
-
-  return { categories, normalize, merchantKey, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, monthStats, earlierMonth, sampleEntries };
+  return { categories, normalize, merchantKey, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, monthStats, earlierMonth };
 })();
 
 if (typeof module !== "undefined") module.exports = Ledger;

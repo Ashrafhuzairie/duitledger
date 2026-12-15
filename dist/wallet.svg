@@ -1,0 +1,50 @@
+<svg viewBox="0 0 360 280" xmlns="http://www.w3.org/2000/svg" fill="none">
+  <defs>
+    <linearGradient id="teal" x1="0" y1="0" x2=".85" y2="1">
+      <stop stop-color="#58d6af"/><stop offset=".45" stop-color="#1ba487"/><stop offset="1" stop-color="#086055"/>
+    </linearGradient>
+    <linearGradient id="gold" x1=".15" y1="0" x2=".84" y2="1">
+      <stop stop-color="#fff9bc"/><stop offset=".42" stop-color="#ffdc72"/><stop offset="1" stop-color="#f29a26"/>
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2=".9" y2="1">
+      <stop stop-color="#acb8ff"/><stop offset="1" stop-color="#6464c9"/>
+    </linearGradient>
+    <linearGradient id="paper" x1=".1" y1="0" x2=".5" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#daebe2"/>
+    </linearGradient>
+    <filter id="lift" x="-30%" y="-30%" width="160%" height="180%">
+      <feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#093e33" flood-opacity=".18"/>
+    </filter>
+    <filter id="edge" x="-50%" y="-50%" width="200%" height="210%">
+      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#073626" flood-opacity=".23"/>
+    </filter>
+  </defs>
+  <g filter="url(#lift)" transform="rotate(-8 180 140)">
+    <rect x="70" y="85" width="208" height="144" rx="24" fill="#095146"/>
+    <rect x="76" y="90" width="196" height="42" rx="17" fill="#093e39"/>
+    <g transform="rotate(-17 155 112)" filter="url(#edge)">
+      <rect x="95" y="48" width="161" height="100" rx="14" fill="url(#card)" stroke="#d3d8ff" stroke-width="2"/>
+      <path d="M96 75h159" stroke="#4d4999" stroke-width="15"/>
+      <path d="M114 101h32" stroke="white" stroke-opacity=".7" stroke-width="6" stroke-linecap="round"/>
+    </g>
+    <g transform="rotate(21 206 90)" filter="url(#edge)">
+      <path d="M159 26l9 7 9-7 9 7 9-7 9 7 9-7 9 7 9-7 9 7 9-7 9 7 9-7v133H159z" fill="url(#paper)"/>
+      <path d="M179 54h42m-42 17h66m-66 16h33m22 0h11" stroke="#abc7bb" stroke-width="6" stroke-linecap="round"/>
+    </g>
+    <rect x="72" y="107" width="212" height="125" rx="23" fill="url(#teal)" stroke="#137963" stroke-width="2"/>
+    <path d="M75 139v-8a21 21 0 0 1 21-21h164a20 20 0 0 1 20 17" stroke="#97f6d1" stroke-opacity=".7" stroke-width="3"/>
+    <rect x="83" y="118" width="190" height="103" rx="16" stroke="#cbfff0" stroke-opacity=".42" stroke-width="1.6" stroke-dasharray="4 5"/>
+    <path d="M105 145h27m-27 9h27m-27 9h14" stroke="white" stroke-width="4" stroke-linecap="round" opacity=".93"/>
+    <g filter="url(#edge)">
+      <path d="M251 147h35q7 0 7 8v29q0 8-7 8h-35a22.5 22.5 0 0 1 0-45" fill="#116c5f" stroke="#56ba9c" stroke-width="2"/>
+      <circle cx="253" cy="169" r="10" fill="url(#gold)" stroke="#fff0a5" stroke-width="2"/>
+    </g>
+  </g>
+  <g filter="url(#edge)" transform="rotate(11 91 206)">
+    <circle cx="92" cy="209" r="37" fill="#d48925"/>
+    <circle cx="91" cy="205" r="37" fill="url(#gold)" stroke="#ffe99a" stroke-width="2"/>
+    <circle cx="91" cy="205" r="29" stroke="#db8d29" stroke-width="2"/>
+    <text x="91" y="213" font-family="Arial,sans-serif" font-size="22" font-weight="bold" text-anchor="middle" fill="#ad641a">RM</text>
+  </g>
+  <path d="M300 45q2 16 16 17-14 1-16 17-2-16-16-17 14-1 16-17M48 94q1 11 11 12-10 1-11 12-1-11-11-12 10-1 11-12" fill="#fff"/>
+</svg>

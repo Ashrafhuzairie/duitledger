@@ -26,6 +26,8 @@ const TelegramInbox = (() => {
     if (!state) {
       body = working ? '<p class="form-hint" role="status">Checking your Telegram connection…</p>' :
         '<button type="button" class="button button-outline" data-telegram="status">Try again</button>';
+    } else if (state.unavailable) {
+      body = '<p class="form-hint">Telegram Inbox is not set up yet. Use Import statements to upload your files directly.</p>';
     } else if (!state.connected) {
       body = '<p class="form-hint">Create a dedicated bot with <a class="telegram-link" href="https://t.me/botfather" target="_blank" rel="noopener noreferrer">@BotFather</a>' +
         ' using <strong>/newbot</strong>, then paste its token here.</p>' +

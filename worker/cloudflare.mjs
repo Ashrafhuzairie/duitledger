@@ -64,7 +64,12 @@ async function asset(request, env, pathname) {
 
 export default {
   async fetch(request, env) {
-    const { pathname } = new URL(request.url);
+    const { pathname, origin } = new URL(request.url);
+    // Local runs and preview Workers need their own explicit Supabase key.
+    if (!env.SUPABASE_PUBLISHABLE_KEY && origin === env.DUITLEDGER_ORIGIN &&
+        env.SUPABASE_PUBLIC_CLIENT_KEY?.startsWith("sb_publishable_")) {
+      env = { ...env, SUPABASE_PUBLISHABLE_KEY: env.SUPABASE_PUBLIC_CLIENT_KEY };
+    }
     try {
       if (pathname.startsWith("/hooks/telegram/")) return await telegramWebhook(request, env, pathname.slice(16));
       if (pathname === "/auth/confirm") return await confirmEmail(request, env);
@@ -89,6 +94,7 @@ export default {
         return setSession(result, session.tokens);
       }
       if (!["GET", "HEAD"].includes(request.method)) return json({ error: "Method not allowed." }, 405);
+      if (pathname === "/login/" || pathname === "/signup/") return redirect(pathname.slice(0, -1));
       if (["/login", "/signup", "/auth.html"].includes(pathname)) return await asset(request, env, "/auth.html");
       if (pathname === "/" || pathname === "/index.html") {
         const session = await currentSession(request, env);

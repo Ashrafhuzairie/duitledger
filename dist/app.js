@@ -59,7 +59,6 @@ const pageDetails = {
   imports: ["Imports", "Bring your statements into one ledger"],
   account: ["Account", "Manage your DuitLedger session"]
 };
-const originalSample = Ledger.sampleEntries(today);
 
 let state = blankState();
 let revision = 0;
@@ -67,8 +66,6 @@ let accountEmail = "";
 let accountId = "";
 let ledgerReady = false;
 let writing = false;
-let sample = originalSample.map(entry => ({ ...entry }));
-let mode = state.started ? "real" : "sample";
 let page = "";
 let month = thisMonth;
 let search = "";
@@ -120,21 +117,15 @@ async function saveState(next) {
 }
 
 async function initializeLedger() {
-  $("#demo-notice").hidden = true;
   $("#page-content").textContent = "Loading your ledger…";
   try {
     await refreshState();
-    mode = state.started ? "real" : "sample";
     ledgerReady = true;
     navigate();
   } catch (error) {
     $("#page-content").innerHTML = '<div class="panel empty"><p role="alert">' +
       escape(error.message) + '</p><button class="button button-outline" type="button" data-action="retry-ledger">Try again</button></div>';
   }
-}
-
-function currentEntries() {
-  return mode === "sample" ? sample : state.entries;
 }
 
 function renderAccount() {
@@ -173,14 +164,13 @@ function render() {
     if (link.dataset.page === page) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  $("#demo-notice").hidden = mode !== "sample" || page === "account";
   $("#month-control").hidden = page === "imports" || page === "account";
   $(".import-primary").hidden = page === "account";
   if (page === "account") {
     $("#page-content").innerHTML = renderAccount();
     return;
   }
-  const entries = currentEntries();
+  const entries = state.entries;
   const options = [...new Set([thisMonth, ...entries.map(entry => entry.date.slice(0, 7))])].sort().reverse();
   if (!options.includes(month)) month = options[0];
   $("#month").innerHTML = options.map(value => '<option value="' + value + '">' + months(value) + '</option>').join("");
@@ -201,7 +191,10 @@ function render() {
     return;
   }
   const stats = Ledger.monthStats(entries, month, today);
-  $("#page-content").innerHTML = overview(stats) + transactionsPanel(monthly, false);
+  $("#page-content").innerHTML = overview(stats) + (entries.length ? transactionsPanel(monthly, false) :
+    '<section class="panel empty ledger-welcome"><img src="/wallet.svg" alt="" width="160" height="125">' +
+    '<h2>Import your first statement</h2><p>Choose bank, credit card or Touch ’n Go statements. Review the suggested categories before saving.</p>' +
+    '<button class="button button-primary" type="button" data-action="import">' + icon("upload") + 'Import statements</button></section>');
   if (stats.total) setUpChart(stats);
 }
 
@@ -214,20 +207,13 @@ function metric(title, value, detail, symbol, primary = false, monetary = false)
 
 function overview(stats) {
   const previousMonth = Ledger.earlierMonth(month);
-  const previous = currentEntries().filter(entry => entry.type === "expense" && entry.date.startsWith(previousMonth));
+  const previous = state.entries.filter(entry => entry.type === "expense" && entry.date.startsWith(previousMonth));
   const previousTotal = previous.reduce((sum, entry) => sum + entry.cents, 0);
   let detail = stats.total ? "Expenses in " + months(month, shortMonth) : "No purchases this month";
   if (previousTotal && stats.total && month < thisMonth) {
     const change = Math.round(Math.abs(stats.total - previousTotal) / previousTotal * 100);
     detail = change ? change + (stats.total > previousTotal ? "% more than " : "% less than ") + months(previousMonth, shortMonth)
       : "About the same as " + months(previousMonth, shortMonth);
-  } else if (stats.total && mode === "sample" && month === thisMonth && previousTotal) {
-    const comparable = previous.filter(entry => +entry.date.slice(8) <= stats.dayCount).reduce((sum, entry) => sum + entry.cents, 0);
-    if (comparable) {
-      const change = Math.round(Math.abs(stats.total - comparable) / comparable * 100);
-      detail = change ? change + (stats.total > comparable ? "% more than " : "% less than ") + "this time last month"
-        : "About the same as this time last month";
-    }
   }
   const categories = stats.categories.slice(0, 5);
   if (stats.categories.length > 5) {
@@ -253,11 +239,13 @@ function overview(stats) {
         '<details class="visually-hidden"><summary>Read daily totals</summary><ul>' + stats.values.map((cents, index) =>
           '<li>' + (index + 1) + ' ' + months(month, shortMonth) + ': ' + money(cents) + '</li>').join("") + '</ul></details>'
     : '<p class="chart-empty">Import your purchases to see your spending trend.</p>';
-  return '<section class="metrics" aria-label="Monthly totals">' +
+  const metrics = '<section class="metrics" aria-label="Monthly totals">' +
     metric("Total spent", stats.total, detail, "banknote", true, true) +
-    metric("Purchases", stats.spending.length, "Across " + plural(stats.merchants, "merchant"), "receipt") +
-    metric("Daily average", stats.dailyAverage, "Across " + plural(stats.dayCount, "day"), "chart", false, true) +
-    '</section><div class="charts"><section class="panel chart-panel"><div class="panel-heading"><div><h2>Spending activity</h2><p>Daily expenses in ' +
+    metric("Purchases", stats.spending.length, stats.merchants ? "Across " + plural(stats.merchants, "merchant") : "No transactions yet", "receipt") +
+    metric("Daily average", stats.dailyAverage, stats.spending.length ? "Across " + plural(stats.dayCount, "day") : "No spending recorded", "chart", false, true) +
+    '</section>';
+  if (state.entries.length === 0) return metrics;
+  return metrics + '<div class="charts"><section class="panel chart-panel"><div class="panel-heading"><div><h2>Spending activity</h2><p>Daily expenses in ' +
     months(month, shortMonth) + '</p></div><span class="chart-key"><span></span>Spent</span></div><div class="chart-frame">' +
     trend + '</div></section><section class="panel chart-panel"><div class="panel-heading"><div><h2>By category</h2></div></div><div class="category-inner">' +
     categoryChart + '</div></section></div>';
@@ -436,7 +424,7 @@ function renderImports() {
     '<button class="button button-outline" type="button" data-action="import">' + icon("upload") + 'Import statements</button></article>' +
     '<article class="panel import-card"><span class="import-icon">' + icon("file") + '</span><h2>Spendee and other exports</h2>' +
     '<p>PDF statements with selectable text, CSV and Excel files are supported. In Spendee, use More, then Export to download a CSV.</p>' +
-    '<a class="button button-outline" href="sample-statement.csv" download>' + icon("file") + 'Download sample CSV</a></article></section>' +
+    '</article></section>' +
     '<section id="telegram-inbox" class="panel telegram-inbox" aria-labelledby="telegram-inbox-title"></section>' +
     '<section class="panel import-history"><div class="panel-heading"><div><h2>Import history</h2></div></div>' +
     (state.history.length ? '<ul>' + state.history.map(batch =>
@@ -468,8 +456,7 @@ function renderImportStart() {
     '<strong>Drop your statements here</strong><p>PDF, CSV and Excel · Up to 20 MB each</p>' +
     '<button type="button" class="button button-outline" data-action="choose-file">Choose files</button>' + statementInput +
     '</div><div id="import-error" class="error-text" role="status" hidden></div></div>';
-  $("#import-footer").innerHTML = '<a href="sample-statement.csv" download class="button button-text">Download sample CSV</a>' +
-    '<button type="button" class="button button-outline" data-close="import-dialog">Cancel</button>';
+  $("#import-footer").innerHTML = '<button type="button" class="button button-outline" data-close="import-dialog">Cancel</button>';
 }
 
 function selectedSource(item) {
@@ -714,7 +701,6 @@ async function commitImport() {
         ...state.history
       ]
     });
-    mode = "real";
     month = entries.map(entry => entry.date.slice(0, 7)).sort().at(-1);
     dialog.close();
     if (page === "imports") location.hash = "overview";
@@ -736,16 +722,14 @@ function makeId() {
 }
 
 function openEdit(id) {
-  const entry = currentEntries().find(transaction => transaction.id === id);
+  const entry = state.entries.find(transaction => transaction.id === id);
   if (!entry) return;
   editing = id;
   $("#edit-description").textContent = entry.merchant + " · " + money(entry.cents);
-  const categories = [...new Set([...Ledger.categories, ...currentEntries().map(item => item.category)])];
+  const categories = [...new Set([...Ledger.categories, ...state.entries.map(item => item.category)])];
   $("#edit-body").innerHTML = '<div class="form-grid"><label class="form-field">Category<select class="select-field" id="edit-category">' +
     categories.map(category => '<option value="' + escape(category) + '">' + escape(category) + '</option>').join("") +
-    '</select></label>' + (mode === "real"
-      ? '<label class="check-field"><input id="remember-category" type="checkbox" checked>Remember this category for future purchases from this merchant</label>'
-      : '<p class="form-hint">This change applies to sample data.</p>') + '</div>';
+    '</select></label><label class="check-field"><input id="remember-category" type="checkbox" checked>Remember this category for future purchases from this merchant</label></div>';
   $("#edit-category").value = entry.category;
   $("#edit-category-art").innerHTML = categoryArt(entry.category);
   $("#edit-dialog").showModal();
@@ -761,20 +745,17 @@ $("#edit-form").addEventListener("submit", async event => {
   writing = true;
   button.disabled = true;
   try {
-    if (mode === "real") await refreshState();
-    const entry = currentEntries().find(transaction => transaction.id === id);
+    await refreshState();
+    const entry = state.entries.find(transaction => transaction.id === id);
     if (!entry || !$("#edit-dialog").open) return $("#edit-dialog").close();
     const type = category === "Transfers" ? "transfer" : category === "Income" ? "income" : "expense";
     const updated = { ...entry, originalType: entry.originalType || entry.type, type, category };
-    const nextEntries = currentEntries().map(transaction => transaction.id === id ? updated : transaction);
-    if (mode === "sample") sample = nextEntries;
-    else {
-      const rules = { ...state.rules };
-      if (remember && !["Unnamed transaction", "Other"].includes(entry.merchant) && type === "expense") {
-        rules[Ledger.merchantKey(entry.merchant)] = category;
-      }
-      await saveState({ ...state, entries: nextEntries, rules });
+    const nextEntries = state.entries.map(transaction => transaction.id === id ? updated : transaction);
+    const rules = { ...state.rules };
+    if (remember && !["Unnamed transaction", "Other"].includes(entry.merchant) && type === "expense") {
+      rules[Ledger.merchantKey(entry.merchant)] = category;
     }
+    await saveState({ ...state, entries: nextEntries, rules });
     $("#edit-dialog").close();
     render();
     [...document.querySelectorAll("[data-edit]")].find(target => target.dataset.edit === id)?.focus();
@@ -788,7 +769,7 @@ $("#edit-form").addEventListener("submit", async event => {
 });
 
 function updateFilteredTable() {
-  const entries = currentEntries().filter(entry => entry.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date));
+  const entries = state.entries.filter(entry => entry.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date));
   $("#transaction-list").innerHTML = filteredTable(entries);
 }
 
@@ -813,25 +794,6 @@ document.addEventListener("click", async event => {
       }
       break;
     case "import": if (ledgerReady) startImport(button.dataset.source); break;
-    case "use-ledger":
-      if (writing) break;
-      writing = true;
-      button.disabled = true;
-      try {
-        await refreshState();
-        await saveState({ ...state, started: true });
-      } catch (error) {
-        showToast(error.message);
-        break;
-      } finally {
-        writing = false;
-        button.disabled = false;
-      }
-      mode = "real";
-      month = thisMonth;
-      render();
-      showToast("Your ledger is ready for an import.");
-      break;
     case "choose-file": if (!writing) $("#import-file").click(); break;
     case "remove-file":
       if (writing) break;

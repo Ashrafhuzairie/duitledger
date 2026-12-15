@@ -116,6 +116,10 @@ export async function telegramRoute(request, env, user, action) {
   if (!["GET", "POST"].includes(request.method) || (request.method === "GET" && action !== "status")) {
     throw new HttpError("Method not allowed.", 405);
   }
+  if (!env.SUPABASE_SERVICE_ROLE_KEY || !env.TELEGRAM_ENCRYPTION_KEY) {
+    if (action === "status") return json({ unavailable: true, files: [] });
+    throw new HttpError("Telegram Inbox is not configured yet.", 503);
+  }
   const connection = await lookup(env, "user_id", user.id);
   if (action === "status" || action === "sync") return json(await view(env, connection));
   if (action === "connect") {
