@@ -57,7 +57,7 @@ async function tg(token, method, data = {}) {
   try {
     response = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
-      signal: AbortSignal.timeout(12000), redirect: "error"
+      signal: AbortSignal.timeout(12000), redirect: "manual"
     });
     const result = await response.json();
     if (response.ok && result.ok) return result.result;
@@ -177,7 +177,7 @@ export async function telegramRoute(request, env, user, action) {
       throw new HttpError("This PDF is unavailable or exceeds 20 MB.", 422);
     }
     const response = await fetch("https://api.telegram.org/file/bot" + token + "/" + file.file_path, {
-      signal: AbortSignal.timeout(20000), redirect: "error"
+      signal: AbortSignal.timeout(20000), redirect: "manual"
     });
     if (!response.ok || !response.body) throw new HttpError("The statement couldn’t be downloaded. Try again.", 502);
     if (Number(response.headers.get("Content-Length")) > maxFileSize) throw new HttpError("The statement exceeds 20 MB.", 413);

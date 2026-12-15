@@ -217,3 +217,19 @@ test("new account has no transactions, rules, or import history without Telegram
   assert.equal(revision, 0);
   assert.equal((await (await request("/api/telegram/status")).json()).unavailable, true);
 });
+
+test("signup refuses redirects without forwarding credentials", async t => {
+  const env = { SUPABASE_URL: "https://supabase.test", SUPABASE_PUBLISHABLE_KEY: "test-public" };
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls.push([url.href, init.redirect]);
+    return Response.redirect("https://other.test/", 307);
+  });
+  const response = await worker.fetch(new Request(site + "/api/auth/signup", {
+    method: "POST", headers: { Origin: site, "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "user@example.test", password: "test-password" })
+  }), env);
+  assert.deepEqual(calls, [["https://supabase.test/auth/v1/signup", "manual"]]);
+  assert.equal(response.ok, false);
+  assert.equal(response.headers.has("Set-Cookie"), false);
+});

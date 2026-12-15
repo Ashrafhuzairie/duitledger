@@ -48,7 +48,7 @@ export async function sb(env, path, { method = "GET", data, access, admin = fals
   try {
     response = await fetch(new URL(path, root), {
       method, headers, body: data === undefined ? undefined : JSON.stringify(data),
-      signal: AbortSignal.timeout(15000), redirect: "error"
+      signal: AbortSignal.timeout(15000), redirect: "manual"
     });
   } catch {
     throw new HttpError("Supabase is temporarily unreachable.", 502);
