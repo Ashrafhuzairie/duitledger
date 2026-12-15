@@ -23,7 +23,7 @@ The browser reads the files and sends the ledger, merchant rules and import hist
 
 The project URL in `wrangler.jsonc` is `https://anyfuhucbxlvvxexidgv.supabase.co`.
 
-1. Apply `supabase/migrations/20261215000100_duitledger.sql` in the project's SQL Editor, or use the Supabase CLI to apply it as a migration.
+1. Both migrations have already been applied to the project above. For a new project, run the files under `supabase/migrations/` in timestamp order using Supabase CLI or SQL Editor. Keep `duitledger_private` outside the exposed Data API schemas.
 2. Enable the Email provider with **Confirm email** turned on. Set the Supabase **Site URL** to the final HTTPS Worker hostname.
 3. In the **Confirm signup** email template, use the following confirmation link so the Worker can exchange the token for an authenticated session.
 
@@ -69,6 +69,8 @@ node --test tests/backend.test.mjs
 npx wrangler deploy --dry-run
 ```
 
-The test suite mocks Supabase and Telegram to exercise signup, account isolation, concurrent saves, pairing, repeat delivery, and PDF access.
+Run [the database test](tests/ledger-isolation.sql) in a test project's SQL Editor to check that each account can save only its own ledger and that outdated revisions are rejected. It rolls back its test data. The two Telegram tables intentionally have row-level security enabled with no client policies. Only the Worker uses the service key to access them.
+
+The Node.js test suite mocks Supabase and Telegram to exercise signup, account isolation, concurrent saves, pairing, repeat delivery, and PDF access.
 
 The private Sites version on `main` uses browser-local ledger storage. The new Cloudflare app starts with its own Supabase ledger, so plan a migration before you rely on a new domain for existing spending history.
