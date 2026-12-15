@@ -22,13 +22,21 @@ const categoryAliases = new Map([
   ["rent", "home"], ["gifts and donations", "gifts"], ["gifts donations", "gifts"], ["donations", "gifts"]
 ]);
 
-function categoryArt(category) {
+function categoryKey(category) {
   const normalized = Ledger.normalize(category);
-  const match = categoryArtwork.indexOf(categoryAliases.get(normalized) || normalized);
-  const index = match < 0 ? categoryArtwork.indexOf("other") : match;
+  const key = categoryAliases.get(normalized) || normalized;
+  return categoryArtwork.includes(key) ? key : "other";
+}
+
+const categoryTone = category => "var(--tone-" + categoryKey(category) + ")";
+
+function categoryArt(category) {
+  const key = categoryKey(category);
+  const index = categoryArtwork.indexOf(key);
   const x = (index % 4) * 100 / 3;
   const y = Math.floor(index / 4) * 100 / 3;
-  return '<span aria-hidden="true" class="category-art" style="--tile-x:' + x + '%;--tile-y:' + y + '%"></span>';
+  return '<span aria-hidden="true" class="category-art" style="--tile-x:' + x + '%;--tile-y:' + y +
+    '%;--art-hue:var(--hue-' + key + ')"></span>';
 }
 
 const escape = value => String(value ?? "").replace(/[&<>"']/g, char => (
@@ -51,7 +59,6 @@ const pageDetails = {
   transactions: ["Transactions", "Find purchases and update their categories"],
   imports: ["Imports", "Bring your statements into one ledger"]
 };
-const chartColors = ["#214fc6", "#3d6bda", "#6a8fea", "#8caaf1", "#b4cafa", "#d4e2fc"];
 const originalSample = Ledger.sampleEntries(today);
 
 let state = readStorage() || blankState();
@@ -63,6 +70,7 @@ let search = "";
 let categoryFilter = "";
 let pageCount = 1;
 let chartObserver;
+let redrawChart;
 let importDraft;
 let importBatch = [];
 let importSource = "auto";
@@ -132,6 +140,7 @@ function navigate() {
 
 function render() {
   chartObserver?.disconnect();
+  redrawChart = null;
   const [title, description] = pageDetails[page];
   document.title = title + " · DuitLedger";
   $("#page-title").textContent = title;
@@ -192,17 +201,17 @@ function overview(stats) {
     categories.push(["Remaining", stats.categories.slice(5).reduce((sum, entry) => sum + entry[1], 0)]);
   }
   let angle = 0;
-  const stops = categories.map(([, cents], index) => {
+  const stops = categories.map(([category, cents]) => {
     const start = angle;
     angle += cents / stats.total * 360;
-    return chartColors[index] + " " + start + "deg " + Math.min(360, angle) + "deg";
+    return categoryTone(category) + " " + start + "deg " + Math.min(360, angle) + "deg";
   });
   const categoryChart = stats.total
     ? '<div class="donut" style="--donut:conic-gradient(' + stops.join(",") + ')" aria-hidden="true"><div class="donut-center"><strong>' +
       stats.categories.length + '</strong><span>' + (stats.categories.length === 1 ? "Category" : "Categories") +
-      '</span></div></div><ul class="categories">' + categories.map(([category, cents], index) =>
-        '<li><span class="category-symbol" aria-hidden="true">' + categoryArt(category) +
-        '<span class="category-dot" style="--category-color:' + chartColors[index] + '"></span></span><span title="' +
+      '</span></div></div><ul class="categories">' + categories.map(([category, cents]) =>
+        '<li style="--category-tone:' + categoryTone(category) + '"><span class="category-symbol" aria-hidden="true">' +
+        categoryArt(category) + '<span class="category-dot"></span></span><span title="' +
         escape(category) + '">' + escape(category) + '</span><strong>' + money(cents) + '</strong></li>'
       ).join("") + '</ul>'
     : '<p class="chart-empty">Categories will appear here after an import.</p>';
@@ -242,6 +251,8 @@ function setUpChart(stats) {
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
     const context = canvas.getContext("2d");
+    const theme = getComputedStyle(document.documentElement);
+    const color = property => theme.getPropertyValue(property).trim();
     context.scale(scale, scale);
     context.font = "11px Geist, system-ui, sans-serif";
     context.textBaseline = "middle";
@@ -251,10 +262,10 @@ function setUpChart(stats) {
     const plotHeight = bottom - top;
     for (let line = 0; line <= 4; line++) {
       const y = top + (line / 4) * plotHeight;
-      context.fillStyle = "#51648a";
+      context.fillStyle = color("--muted");
       context.textAlign = "left";
       context.fillText(prefix + compactNumber.format(maximum - line * increment), 0, y);
-      context.strokeStyle = "#e5edf9";
+      context.strokeStyle = color("--line");
       context.lineWidth = 1;
       context.beginPath();
       context.moveTo(left, y);
@@ -268,7 +279,7 @@ function setUpChart(stats) {
     const divisions = Math.min(values.length, width > 480 ? 7 : 5);
     for (let label = 0; label < divisions; label++) {
       const index = divisions === 1 ? 0 : Math.round(label * (values.length - 1) / (divisions - 1));
-      context.fillStyle = "#51648a";
+      context.fillStyle = color("--muted");
       context.textAlign = "center";
       context.fillText(String(index + 1), points[index].x, bottom + 14);
     }
@@ -287,15 +298,15 @@ function setUpChart(stats) {
       context.lineTo(points[0].x, bottom);
       context.closePath();
       const shade = context.createLinearGradient(0, top, 0, bottom);
-      shade.addColorStop(0, "#d7e6ff");
-      shade.addColorStop(1, "#f5f9ff");
+      shade.addColorStop(0, color("--chart-fill"));
+      shade.addColorStop(1, color("--chart-fade"));
       context.fillStyle = shade;
       context.fill();
       context.beginPath();
       trace();
       context.lineWidth = 2.2;
       context.lineJoin = "round";
-      context.strokeStyle = "#2759d1";
+      context.strokeStyle = color("--accent");
       context.stroke();
     }
     if (active >= 0 || points.length === 1) {
@@ -303,12 +314,12 @@ function setUpChart(stats) {
       context.beginPath();
       context.moveTo(x, y);
       context.lineTo(x, bottom);
-      context.strokeStyle = "#90aefa";
+      context.strokeStyle = color("--chart-guide");
       context.lineWidth = 1;
       context.stroke();
       context.beginPath();
       context.arc(x, y, 4, 0, Math.PI * 2);
-      context.fillStyle = "#214fc6";
+      context.fillStyle = color("--accent");
       context.fill();
     }
   }
@@ -330,6 +341,7 @@ function setUpChart(stats) {
   canvas.addEventListener("pointerleave", () => { active = -1; tip.hidden = true; draw(); });
   chartObserver = new ResizeObserver(draw);
   chartObserver.observe(parent);
+  redrawChart = draw;
   draw();
 }
 
@@ -345,7 +357,8 @@ function emptyTransactions(filtered = false) {
 function table(entries) {
   const rows = entries.map(entry => {
     const text = entry.type === "expense" ? "−" + money(entry.cents) : entry.type === "income" ? "+" + money(entry.cents) : money(entry.cents);
-    return '<tr><td><span class="transaction-merchant"><span class="transaction-icon">' + categoryArt(entry.category) + '</span>' +
+    return '<tr style="--category-tone:' + categoryTone(entry.category) +
+      '"><td><span class="transaction-merchant"><span class="transaction-icon">' + categoryArt(entry.category) + '</span>' +
       escape(entry.merchant) + '</span></td><td class="date-cell"><time datetime="' + entry.date + '">' + formatDate(entry.date) +
       '</time></td><td class="account-cell">' + escape(entry.account) + '</td><td><button type="button" class="category-chip" data-edit="' +
       escape(entry.id) + '" aria-label="Edit ' + escape(entry.merchant) + ' category, ' + escape(entry.category) +
@@ -827,6 +840,7 @@ for (const name of ["dragover", "dragleave", "drop"]) {
   });
 }
 $("#import-dialog").addEventListener("close", () => { readingFile++; cancelUnlock?.(); });
+document.addEventListener("duitledger:themechange", () => redrawChart?.());
 window.addEventListener("hashchange", navigate);
 window.addEventListener("storage", event => {
   if (event.key !== storageKey || !refreshState()) return;

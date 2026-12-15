@@ -3,12 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f4f7ff">
+  <meta name="theme-color" content="#f4f5ef">
   <meta name="description" content="Track your everyday spending in Malaysian ringgit with DuitLedger.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>DuitLedger</title>
   <link rel="icon" href="favicon.png" type="image/png">
   <link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="themes.css">
   <link rel="stylesheet" href="styles.css">
   <script src="ledger.js" defer></script>
   <script src="statements.js" defer></script>
@@ -39,6 +41,31 @@
             <h1 id="page-title">Overview</h1>
             <p id="page-description">Your spending at a glance.</p>
           </div>
+          <details class="theme-picker" id="theme-picker">
+            <summary class="button button-outline">
+              <span class="theme-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+              Theme
+              <i class="icon theme-chevron" aria-hidden="true">&#xe136;</i>
+            </summary>
+            <fieldset class="theme-menu">
+              <legend class="visually-hidden">Dashboard theme</legend>
+              <label class="theme-option theme-option-citrus">
+                <input type="radio" name="ledger-theme" id="theme-citrus" value="citrus" checked>
+                <span class="theme-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span>Teal &amp; Citrus</span>
+              </label>
+              <label class="theme-option theme-option-mint">
+                <input type="radio" name="ledger-theme" id="theme-mint" value="mint">
+                <span class="theme-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span>Indigo &amp; Mint</span>
+              </label>
+              <label class="theme-option theme-option-plum">
+                <input type="radio" name="ledger-theme" id="theme-plum" value="plum">
+                <span class="theme-swatches" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span>Plum &amp; Terracotta</span>
+              </label>
+            </fieldset>
+          </details>
           <div class="header-actions">
             <label id="month-control" class="month-control">
               <i class="icon" aria-hidden="true">&#xe10a;</i>
