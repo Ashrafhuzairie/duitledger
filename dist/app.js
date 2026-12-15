@@ -158,6 +158,10 @@ function render() {
   $("#month").value = month;
   if (page === "imports") {
     $("#page-content").innerHTML = renderImports();
+    TelegramInbox.mount($("#telegram-inbox"), state.history.map(batch => batch.telegramId).filter(Boolean), files => {
+      startImport();
+      selectFiles(files);
+    });
     return;
   }
   const monthly = entries.filter(entry => entry.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date));
@@ -404,6 +408,7 @@ function renderImports() {
     '<article class="panel import-card"><span class="import-icon">' + icon("file") + '</span><h2>Spendee and other exports</h2>' +
     '<p>PDF statements with selectable text, CSV and Excel files are supported. In Spendee, use More, then Export to download a CSV.</p>' +
     '<a class="button button-outline" href="sample-statement.csv" download>' + icon("file") + 'Download sample CSV</a></article></section>' +
+    '<section id="telegram-inbox" class="panel telegram-inbox" aria-labelledby="telegram-inbox-title"></section>' +
     '<section class="panel import-history"><div class="panel-heading"><div><h2>Import history</h2></div></div>' +
     (state.history.length ? '<ul>' + state.history.map(batch =>
       '<li class="history-row"><div><span class="import-icon">' + icon("file") + '</span><div><strong>' + escape(batch.name) +
@@ -501,7 +506,7 @@ async function selectFiles(files) {
     $("#import-body").innerHTML = '<p class="preview-summary" role="status">Reading file ' +
       (importBatch.length - firstNew + 1) + ' of ' + list.length + ' in your browser…</p>';
     $("#import-footer").innerHTML = '<button type="button" class="button button-outline" data-close="import-dialog">Cancel</button>';
-    const draft = { name, source, account: "", order: "dmy", sign: "", month: "" };
+    const draft = { name, source, account: "", order: "dmy", sign: "", month: "", telegramId: file.telegramId };
     try {
       const result = await Statements.read(file, incorrect => {
         if (token !== readingFile) return Promise.resolve(null);
@@ -669,7 +674,8 @@ function commitImport() {
     entries: [...state.entries, ...entries.map(entry => ({ ...entry, id: makeId() }))],
     history: [
       ...imports.filter(record => record.count).map(record => ({
-        name: record.item.name, source: sourceName(record.item), date: Ledger.localToday(), count: record.count
+        name: record.item.name, source: sourceName(record.item), date: Ledger.localToday(), count: record.count,
+        telegramId: record.item.telegramId
       })),
       ...state.history
     ]

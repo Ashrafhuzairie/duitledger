@@ -377,3 +377,15 @@ td:first-child{min-width:180px}
   -webkit-backdrop-filter:none;backdrop-filter:none;
  }
 }
+
+.telegram-inbox{padding:16px 18px;margin-bottom:15px}
+.telegram-inbox .panel-heading{margin-bottom:7px}
+.telegram-inbox .form-hint{font-size:.88rem}
+.telegram-link{color:var(--accent-strong);text-decoration:underline;text-underline-offset:2px}
+.telegram-actions,.telegram-connection{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px;margin-top:10px}
+.telegram-connection .form-field{width:min(100%,300px)}
+.telegram-feedback{margin-top:9px;color:var(--muted);font-size:.84rem}
+.telegram-files{list-style:none;margin:9px 0 0;padding:0}
+.telegram-files li{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:8px 0;border-top:1px solid var(--line)}
+.telegram-files li span{min-width:0;overflow-wrap:anywhere;font-size:.9rem;font-weight:600}
+.telegram-files li small{flex:none;color:var(--muted);font-size:.78rem}
