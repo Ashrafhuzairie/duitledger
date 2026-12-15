@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en-MY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f4f7ff">
+  <meta name="description" content="Track your everyday spending in Malaysian ringgit with DuitLedger.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>DuitLedger</title>
+  <link rel="icon" href="favicon.png" type="image/png">
+  <link rel="preload" href="geist.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script src="ledger.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="layout">
+    <aside class="sidebar">
+      <a class="brand" href="#overview" aria-label="DuitLedger overview">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+        <span>Duit<span class="brand-accent">Ledger</span></span>
+      </a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="#overview" data-page="overview"><i class="icon" aria-hidden="true">&#xe464;</i><span>Overview</span></a>
+        <a href="#transactions" data-page="transactions"><i class="icon" aria-hidden="true">&#xe2f2;</i><span>Transactions</span></a>
+        <a href="#imports" data-page="imports"><i class="icon" aria-hidden="true">&#xe4c0;</i><span>Imports</span></a>
+      </nav>
+      <div class="sidebar-footer">
+        <span class="privacy-icon"><i class="icon" aria-hidden="true">&#xe308;</i></span>
+        <div><strong>Private by design</strong><span>Data stored on this browser</span></div>
+      </div>
+    </aside>
+    <main id="main" class="main">
+      <div class="workspace">
+        <header class="page-header">
+          <div>
+            <h1 id="page-title">Overview</h1>
+            <p id="page-description">Your spending at a glance.</p>
+          </div>
+          <div class="header-actions">
+            <label id="month-control" class="month-control">
+              <i class="icon" aria-hidden="true">&#xe10a;</i>
+              <select id="month" aria-label="Spending month"></select>
+              <i class="icon chevron" aria-hidden="true">&#xe136;</i>
+            </label>
+            <button class="button button-primary" type="button" data-action="import"><i class="icon" aria-hidden="true">&#xe4c0;</i>Import transactions</button>
+          </div>
+        </header>
+        <div id="storage-warning" class="notice" role="status" hidden></div>
+        <div id="demo-notice" class="demo-notice">
+          <div><i class="icon" aria-hidden="true">&#xe2ce;</i><span><strong>Sample data</strong><span class="demo-detail">Explore DuitLedger with example transactions.</span></span></div>
+          <button type="button" class="button button-text" data-action="use-ledger">Use my ledger</button>
+        </div>
+        <div id="page-content"></div>
+      </div>
+    </main>
+  </div>
+  <dialog id="import-dialog" class="modal" aria-labelledby="import-title">
+    <div class="modal-heading">
+      <span class="modal-symbol"><i class="icon" aria-hidden="true">&#xe4c0;</i></span>
+      <button class="icon-button modal-close" type="button" data-close="import-dialog" aria-label="Close import"><i class="icon" aria-hidden="true">&#xe4f6;</i></button>
+      <h2 id="import-title">Import transactions</h2>
+      <p id="import-description">Add a CSV export from Spendee or your bank.</p>
+    </div>
+    <div id="import-body" class="modal-body"></div>
+    <div id="import-footer" class="modal-footer"></div>
+  </dialog>
+  <dialog id="edit-dialog" class="modal edit-modal" aria-labelledby="edit-title">
+    <div class="modal-heading">
+      <span class="modal-symbol"><i class="icon" aria-hidden="true">&#xe3ec;</i></span>
+      <button class="icon-button modal-close" type="button" data-close="edit-dialog" aria-label="Close transaction"><i class="icon" aria-hidden="true">&#xe4f6;</i></button>
+      <h2 id="edit-title">Edit transaction</h2>
+      <p id="edit-description"></p>
+    </div>
+    <form id="edit-form">
+      <div id="edit-body" class="modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="button button-outline" data-close="edit-dialog">Cancel</button>
+        <button type="submit" class="button button-primary">Save changes</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
