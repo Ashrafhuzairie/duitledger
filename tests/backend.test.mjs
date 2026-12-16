@@ -171,7 +171,15 @@ test("new account has no transactions, rules, or import history without Telegram
   const { revision, data } = await (await request("/api/ledger")).json();
   assert.deepEqual(data, empty);
   assert.equal(revision, 0);
-  assert.equal((await (await request("/api/telegram/status")).json()).unavailable, true);
+  const status = async () => (await request("/api/telegram/status")).json();
+  assert.deepEqual(await status(), {unavailable:true, setup:["storage","encryption"], files:[]});
+  env.SUPABASE_SERVICE_ROLE_KEY = "test-secret";
+  assert.deepEqual((await status()).setup, ["encryption"]);
+  env.TELEGRAM_ENCRYPTION_KEY = "incorrect-format";
+  assert.deepEqual(await status(), {unavailable:true, setup:["format"], files:[]});
+  delete env.SUPABASE_SERVICE_ROLE_KEY;
+  env.TELEGRAM_ENCRYPTION_KEY = "a".repeat(64);
+  assert.deepEqual((await status()).setup, ["storage"]);
 });
 
 test("session validation refuses redirects without forwarding credentials", async t => {

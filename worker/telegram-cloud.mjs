@@ -8,8 +8,10 @@ const decoder = new TextDecoder();
 const base64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 const bytes = value => Uint8Array.from(atob(value.replaceAll("-", "+").replaceAll("_", "/")), x => x.charCodeAt(0));
 
+const validKey = env => /^[a-f0-9]{64}$/i.test(env.TELEGRAM_ENCRYPTION_KEY || "");
+
 function secret(env) {
-  if (!/^[a-f0-9]{64}$/i.test(env.TELEGRAM_ENCRYPTION_KEY || "")) {
+  if (!validKey(env)) {
     throw new HttpError("Telegram encryption setup is incomplete.", 503);
   }
   return env.TELEGRAM_ENCRYPTION_KEY;
@@ -142,8 +144,11 @@ export async function telegramRoute(request, env, user, action) {
   }
   if (env.DUITLEDGER_ORIGIN && new URL(request.url).origin !== env.DUITLEDGER_ORIGIN)
     throw new HttpError("Use the configured DuitLedger site for Telegram.", 403);
-  if (!env.SUPABASE_SERVICE_ROLE_KEY || !env.TELEGRAM_ENCRYPTION_KEY) {
-    if (action === "status") return json({ unavailable: true, files: [] });
+  const setup = [];
+  if (!env.SUPABASE_SERVICE_ROLE_KEY?.trim()) setup.push("storage");
+  if (!validKey(env)) setup.push(env.TELEGRAM_ENCRYPTION_KEY ? "format" : "encryption");
+  if (setup.length) {
+    if (action === "status") return json({ unavailable: true, setup, files: [] });
     throw new HttpError("Telegram Inbox is not configured yet.", 503);
   }
   const connection = await lookup(env, "user_id", user.id);

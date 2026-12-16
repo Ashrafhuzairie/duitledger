@@ -49,8 +49,24 @@ export function mountInbox(root, imported, onReview) {
         ? '<p class="form-hint" role="status">Checking your Telegram connection…</p>'
         : '<button type="button" class="button button-outline" data-telegram="status">Try again</button>';
     } else if (state.unavailable) {
+      const setup = state.setup ?? ["storage", "encryption"];
       body =
-        '<p class="form-hint">Telegram Inbox is not set up yet. Use Import statements to upload your files directly.</p>';
+        '<p class="form-hint">The site owner needs to finish setup before you can connect a bot. You can still import statements directly.</p>' +
+        '<details class="telegram-setup"><summary class="telegram-link">How to enable Telegram</summary>' +
+        "<p>In Cloudflare, open Workers &amp; Pages → duitledger → Settings → Variables and Secrets. Check these production runtime secrets, then deploy.</p><ul>" +
+        (setup.includes("storage")
+          ? "<li><code>SUPABASE_SERVICE_ROLE_KEY</code> is missing. Use the Supabase project’s secret or service role key.</li>"
+          : "") +
+        (setup.includes("encryption")
+          ? "<li><code>TELEGRAM_ENCRYPTION_KEY</code> is missing. For first setup, generate it locally with <code>openssl rand -hex 32</code>. Restore the original key for existing connections.</li>"
+          : "") +
+        (setup.includes("format")
+          ? "<li><code>TELEGRAM_ENCRYPTION_KEY</code> must contain exactly 64 hexadecimal characters. Check for spaces or quotes.</li>"
+          : "") +
+        "</ul><p>Keep these secrets in Cloudflare. Only enter your bot token here once setup is complete.</p></details>" +
+        '<div class="telegram-actions"><button type="button" class="button button-outline" data-telegram="status"' +
+        (working ? " disabled>Checking…" : ">Check setup") +
+        "</button></div>";
     } else if (!state.connected) {
       body =
         '<p class="form-hint">Create a dedicated bot with <a class="telegram-link" href="https://t.me/botfather" target="_blank" rel="noopener noreferrer">@BotFather</a>' +
@@ -152,7 +168,10 @@ export function mountInbox(root, imported, onReview) {
 
   async function refresh(view, announce = false) {
     view.state = await request("status");
-    if (announce && view.state.pairingLink && !view.state.paired) {
+    if (announce && view.state.unavailable) {
+      view.message =
+        "Setup is still incomplete. Open the guide above for details.";
+    } else if (announce && view.state.pairingLink && !view.state.paired) {
       view.message =
         "Pairing is pending. Tap Start in the linked bot, then refresh.";
     }
@@ -169,7 +188,8 @@ export function mountInbox(root, imported, onReview) {
     };
     active = view;
 
-    const check = () => change(view, () => refresh(view));
+    const check = () =>
+      change(view, () => refresh(view, !!view.state?.unavailable));
 
     root.addEventListener("submit", (event) => {
       if (!event.target.matches(".telegram-connection")) return;

@@ -382,6 +382,11 @@ td:first-child{min-width:180px}
 .telegram-inbox{padding:16px 18px;margin-bottom:15px}
 .telegram-inbox .panel-heading{margin-bottom:7px}
 .telegram-inbox .form-hint{font-size:.88rem}
+.telegram-setup{margin-top:10px;font-size:.88rem;line-height:1.55;overflow-wrap:anywhere}
+.telegram-setup summary{cursor:pointer;font-weight:600}
+.telegram-setup p,.telegram-setup ul{margin:8px 0;color:var(--muted)}
+.telegram-setup ul{padding-left:20px}
+.telegram-setup code{color:var(--ink)}
 .telegram-link{color:var(--accent-strong);text-decoration:underline;text-underline-offset:2px}
 .telegram-actions,.telegram-connection{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px;margin-top:10px}
 .telegram-connection .form-field{width:min(100%,300px)}
