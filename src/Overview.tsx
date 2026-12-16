@@ -1,3 +1,4 @@
+import { type Period, periodLabel } from "./PeriodPicker";
 import { useState, useEffect, useRef, type CSSProperties } from "react";
 import Ledger from "./ledger";
 import { setUpChart } from "./chart";
@@ -5,6 +6,7 @@ import {
   type LedgerData,
   icons,
   months,
+  formatDate,
   today,
   thisMonth,
   shortMonth,
@@ -79,18 +81,40 @@ function Metric({
 }
 export function Overview({
   state,
-  month,
+  period,
+  selectMonth,
   theme,
   add,
 }: {
   state: LedgerData;
-  month: string;
+  period: Period;
+  selectMonth: (month: string) => void;
   theme: string;
   add: () => void;
 }) {
-  const stats = Ledger.monthStats(state.entries, month, today);
+  const stats = Ledger.rangeStats(state.entries, period, today);
+  const month = period.start.slice(0, 7);
+  const frequency = stats.monthly ? "Monthly" : "Daily";
+  const crossYear = period.start.slice(0, 4) !== period.end.slice(0, 4);
+  const labels = stats.keys.map((key) =>
+    stats.monthly
+      ? months(key)
+      : formatDate(key) + (crossYear ? " " + key.slice(0, 4) : ""),
+  );
+  const ticks = stats.keys.map((key) =>
+    stats.monthly
+      ? months(key).slice(0, 3) + (crossYear ? " ’" + key.slice(2, 4) : "")
+      : period.mode === "Month"
+        ? String(Number(key.slice(8)))
+        : formatDate(key),
+  );
   const [mode, setMode] = useState<"income" | "expense">();
   const incoming = mode ? mode === "income" : !stats.total && !!stats.income;
+  const caption =
+    frequency +
+    (incoming ? " income" : " expenses") +
+    " · " +
+    periodLabel(period);
   const total = incoming ? stats.income : stats.total;
   const values = incoming ? stats.incomeValues : stats.values;
   const groups = incoming ? stats.sources : stats.categories;
@@ -112,8 +136,8 @@ export function Overview({
     tip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (canvas.current && tip.current)
-      return setUpChart(canvas.current, tip.current, values, month);
-  }, [month, theme, state, incoming]);
+      return setUpChart(canvas.current, tip.current, values, labels, ticks);
+  }, [period, theme, state, incoming]);
   const previousMonth = Ledger.earlierMonth(month);
   const previous = state.entries.filter(
     (entry) => entry.type === "expense" && entry.date.startsWith(previousMonth),
@@ -124,8 +148,13 @@ export function Overview({
       " · " +
       money(stats.dailyAverage) +
       " daily"
-    : "No purchases this month";
-  if (previousTotal && stats.total && month < thisMonth) {
+    : "No purchases in this period";
+  if (
+    period.mode === "Month" &&
+    previousTotal &&
+    stats.total &&
+    month < thisMonth
+  ) {
     const change = Math.round(
       (Math.abs(stats.total - previousTotal) / previousTotal) * 100,
     );
@@ -150,7 +179,7 @@ export function Overview({
   });
   return (
     <>
-      <section className="metrics" aria-label="Monthly totals">
+      <section className="metrics" aria-label="Period totals">
         <Metric
           title="Net cash flow"
           value={stats.net}
@@ -188,10 +217,7 @@ export function Overview({
             <div className="panel-heading">
               <div>
                 <h2>{incoming ? "Income" : "Spending"} activity</h2>
-                <p>
-                  {incoming ? "Daily income" : "Daily expenses"} in{" "}
-                  {months(month, shortMonth)}
-                </p>
+                <p>{caption}</p>
               </div>
               <div className="flow-switch" role="group" aria-label="Chart type">
                 <button
@@ -215,10 +241,7 @@ export function Overview({
                     id="spending-chart"
                     ref={canvas}
                     role="img"
-                    aria-label={
-                      (incoming ? "Daily income for " : "Daily expenses for ") +
-                      months(month)
-                    }
+                    aria-label={caption}
                   />
                   <div
                     id="chart-tooltip"
@@ -227,11 +250,11 @@ export function Overview({
                     hidden
                   />
                   <details className="visually-hidden">
-                    <summary>Read daily totals</summary>
+                    <summary>Read {frequency.toLowerCase()} totals</summary>
                     <ul>
                       {values.map((value: number, i: number) => (
                         <li key={i}>
-                          {i + 1} {months(month, shortMonth)}: {money(value)}
+                          {labels[i]}: {money(value)}
                         </li>
                       ))}
                     </ul>
@@ -241,7 +264,7 @@ export function Overview({
                 <p className="chart-empty">
                   {incoming
                     ? "Import a statement or add income to see payments."
-                    : "No expenses recorded this month."}
+                    : "No expenses recorded in this period."}
                 </p>
               )}
             </div>
@@ -302,13 +325,47 @@ export function Overview({
               ) : (
                 <p className="chart-empty">
                   {incoming
-                    ? "No income sources this month."
-                    : "No expenses this month."}
+                    ? "No income sources in this period."
+                    : "No expenses in this period."}
                 </p>
               )}
             </div>
           </section>
         </div>
+      )}
+      {period.mode === "Year" && (
+        <section className="panel annual">
+          <div className="panel-heading">
+            <div>
+              <h2>Monthly breakdown</h2>
+              <p>Select a month to explore its transactions.</p>
+            </div>
+          </div>
+          <div className="annual-row">
+            <span>Month</span>
+            <span>Income</span>
+            <span>Expenses</span>
+            <span>Net</span>
+          </div>
+          {stats.keys.map((key, i) => {
+            const net = stats.incomeValues[i] - stats.values[i];
+            return (
+              <button
+                className="annual-row"
+                key={key}
+                onClick={() => {
+                  selectMonth(key);
+                  window.scrollTo(0, 0);
+                }}
+              >
+                <strong>{months(key, shortMonth).slice(0, 3)}</strong>
+                <span>{money(stats.incomeValues[i])}</span>
+                <span>{money(stats.values[i])}</span>
+                <strong>{money(net)}</strong>
+              </button>
+            );
+          })}
+        </section>
       )}
     </>
   );

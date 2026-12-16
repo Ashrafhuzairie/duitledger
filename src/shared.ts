@@ -127,7 +127,7 @@ export const plural = (
 export const today = Ledger.localToday();
 export const thisMonth = today.slice(0, 7);
 export const pageDetails = {
-  overview: ["Overview", "Monthly cash flow across your accounts"],
+  overview: ["Overview", "Cash flow across your accounts"],
   transactions: ["Transactions", "Review income, expenses and transfers"],
   imports: ["Imports", "Bring your statements into one ledger"],
   account: ["Security & Privacy", "Manage your sign-in and protect your ledger"],

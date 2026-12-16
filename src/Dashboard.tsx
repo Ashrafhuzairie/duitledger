@@ -1,3 +1,5 @@
+import Ledger from "./ledger";
+import { PeriodPicker } from "./PeriodPicker";
 import { Guide } from "./Guide";
 import { ThemePicker, useTheme } from "./Theme";
 import { useState, useEffect, useRef } from "react";
@@ -13,7 +15,6 @@ import {
   pageDetails,
   thisMonth,
   today,
-  months,
   formatDate,
   plural,
 } from "./shared";
@@ -27,7 +28,7 @@ function currentPage() {
 type Props = { state: LedgerData; save: Save; email?: string };
 export default function Dashboard({ state, save, email }: Props) {
   const [page, setPage] = useState(currentPage),
-    [month, setMonth] = useState(thisMonth),
+    [period, setPeriod] = useState(() => Ledger.calendarPeriod(thisMonth)),
     { theme } = useTheme();
   const [adding, setAdding] = useState(false);
   const [files, setFiles] = useState<Statement[]>(),
@@ -50,12 +51,11 @@ export default function Dashboard({ state, save, email }: Props) {
     const timer = setTimeout(() => toast(""), 3800);
     return () => clearTimeout(timer);
   }, [message]);
+
+  const periodKey = period.mode + period.start + period.end;
+  const setMonth = (m: string) => setPeriod(Ledger.calendarPeriod(m));
   const options = [
-    ...new Set([
-      month,
-      thisMonth,
-      ...state.entries.map((e) => e.date.slice(0, 7)),
-    ]),
+    ...new Set([thisMonth, ...state.entries.map((e) => e.date.slice(0, 7))]),
   ]
     .sort()
     .reverse();
@@ -149,30 +149,14 @@ export default function Dashboard({ state, save, email }: Props) {
               </div>
               <div className="header-actions">
                 <div className="header-controls">
-                  <label
-                    id="month-control"
-                    hidden={!monthly || welcome}
-                    className="month-control"
-                  >
-                    <i className="icon" aria-hidden="true">
-                      &#xe10a;
-                    </i>
-                    <select
-                      id="month"
-                      aria-label="Ledger month"
-                      value={month}
-                      onChange={(e) => setMonth(e.target.value)}
-                    >
-                      {options.map((m) => (
-                        <option key={m} value={m}>
-                          {months(m)}
-                        </option>
-                      ))}
-                    </select>
-                    <i className="icon chevron" aria-hidden="true">
-                      &#xe136;
-                    </i>
-                  </label>
+                  {monthly && !welcome && (
+                    <PeriodPicker
+                      period={period}
+                      options={options}
+                      apply={setPeriod}
+                      entries={state.entries}
+                    />
+                  )}
                   <ThemePicker />
                 </div>
                 <button
@@ -193,19 +177,20 @@ export default function Dashboard({ state, save, email }: Props) {
             <div id="page-content">
               {page === "overview" && !welcome && (
                 <Overview
-                  key={month}
+                  key={periodKey}
+                  selectMonth={setMonth}
                   add={() => setAdding(true)}
                   state={state}
-                  month={month}
+                  period={period}
                   theme={theme}
                 />
               )}
               {monthly && (
                 <Transactions
-                  key={page + month}
+                  key={page + periodKey}
                   state={state}
                   save={save}
-                  month={month}
+                  period={period}
                   add={() => setAdding(true)}
                   selectMonth={setMonth}
                   full={page === "transactions"}
@@ -232,12 +217,12 @@ export default function Dashboard({ state, save, email }: Props) {
             type: "income",
             manual: true,
             account: "",
-            date: month === thisMonth ? today : month + "-01",
+            date: Ledger.inPeriod(today, period) ? today : period.start,
             merchant: "",
             cents: 0,
           }}
           done={(date) => {
-            setMonth(date.slice(0, 7));
+            if (!Ledger.inPeriod(date, period)) setMonth(date.slice(0, 7));
             toast("Income added.");
           }}
         />

@@ -152,10 +152,12 @@ const topics = {
     title: "Understand your cash flow",
     steps: [
       [
-        "Choose a month",
+        "Choose a date range",
         <>
-          In <b>Overview</b>, select a month. Net cash flow is recorded income
-          minus expenses for that month. It excludes transfers and may differ
+          Open the date picker in <b>Overview</b> or <b>Transactions</b>. Choose
+          Month, Year or Custom, then Apply dates. Custom includes both dates.
+          Year shows a monthly breakdown. Net cash flow is recorded income minus
+          expenses for the selected period. It excludes transfers and may differ
           from your bank balance.
         </>,
       ],
@@ -197,11 +199,11 @@ const topics = {
       [
         "How can I check older purchases?",
         <>
-          Select a month in <b>Transactions</b>. When <b>Review categories</b>{" "}
-          appears, open it to see suggested changes for the current filters.
-          Tick the ones you agree with and select <b>Apply selected</b>. To
-          choose another category, tap the category label in the transaction
-          list.
+          Select a date range in <b>Transactions</b>. When{" "}
+          <b>Review categories</b> appears, open it to see suggested changes for
+          the current filters. Tick the ones you agree with and select{" "}
+          <b>Apply selected</b>. To choose another category, tap the category
+          label in the transaction list.
         </>,
       ],
       [

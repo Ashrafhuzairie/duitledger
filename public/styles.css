@@ -512,3 +512,20 @@ td:first-child{min-width:180px}
 .category-change b{color:var(--accent-strong)}
 .category-review .error-text{flex-basis:100%}
 @media(max-width:550px){.review-prompt{margin-inline:12px}.review-prompt .button{flex-grow:1}}
+
+.period-button{padding:0 32px 0 34px;min-width:0;max-width:100%;cursor:pointer}
+.period-button span{color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.period-picker{width:min(425px,calc(100% - 28px))}
+.period-picker .flow-switch button{flex:1;min-height:36px;font-size:.88rem}
+.period-picker .form-pair,.period-presets{display:grid;gap:9px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.period-picker .form-field,.period-picker input{min-width:0;width:100%}
+.period-presets button[aria-pressed=true]{color:var(--accent-strong);border-color:var(--accent);background:var(--soft)}
+.annual{margin:18px 0;padding-bottom:10px}
+.annual .panel-heading{padding:18px 22px 0}
+.annual-row{width:100%;display:grid;grid-template-columns:.65fr repeat(3,minmax(0,1fr));gap:6px;text-align:right;padding:10px 22px;font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.annual-row>:first-child{text-align:left}
+button.annual-row{border:0;border-top:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+button.annual-row:hover,button.annual-row:focus-visible{background:var(--soft)}
+button.annual-row>:first-child{color:var(--accent-strong)}
+@media(max-width:560px){.annual .panel-heading{padding:14px 12px 0}.annual-row{padding:11px 12px;grid-template-columns:40px repeat(3,minmax(0,1fr));font-size:.76rem}}
+@media(max-width:390px){.period-picker .form-pair{grid-template-columns:1fr}.period-presets button{padding:6px;font-size:.8rem}}

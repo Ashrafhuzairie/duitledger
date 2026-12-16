@@ -1,9 +1,10 @@
-import { months, shortMonth, money } from "./shared";
+import { money } from "./shared";
 export function setUpChart(
   canvas: HTMLCanvasElement,
   tip: HTMLDivElement,
   values: number[],
-  month: string,
+  labels: string[],
+  ticks: string[],
 ) {
   const parent = canvas.parentElement!;
   let points: { x: number; y: number }[] = [];
@@ -38,7 +39,8 @@ export function setUpChart(
       Math.ceil(
         context.measureText(prefix + compactNumber.format(maximum)).width,
       ) + 10;
-    const right = width - 11;
+    const right =
+      width - Math.max(11, context.measureText(ticks.at(-1)!).width / 2 + 2);
     const top = 10,
       bottom = height - 23;
     const plotHeight = bottom - top;
@@ -65,7 +67,11 @@ export function setUpChart(
           : left + (index / (values.length - 1)) * (right - left),
       y: bottom - (cents / 100 / maximum) * plotHeight,
     }));
-    const divisions = Math.min(values.length, width > 480 ? 7 : 5);
+    const divisions = Math.min(
+      values.length,
+      Math.max(2, Math.floor((right - left) / 60) + 1),
+      12,
+    );
     for (let label = 0; label < divisions; label++) {
       const index =
         divisions === 1
@@ -73,7 +79,7 @@ export function setUpChart(
           : Math.round((label * (values.length - 1)) / (divisions - 1));
       context.fillStyle = color("--muted");
       context.textAlign = "center";
-      context.fillText(String(index + 1), points[index].x, bottom + 14);
+      context.fillText(ticks[index], points[index].x, bottom + 14);
     }
     const trace = () => {
       context.moveTo(points[0].x, points[0].y);
@@ -133,13 +139,7 @@ export function setUpChart(
     });
     active = best;
     const point = points[best];
-    tip.textContent =
-      best +
-      1 +
-      " " +
-      months(month, shortMonth).slice(0, 3) +
-      " · " +
-      money(values[best]);
+    tip.textContent = labels[best] + " · " + money(values[best]);
     tip.hidden = false;
     const half = tip.offsetWidth / 2;
     tip.style.left =

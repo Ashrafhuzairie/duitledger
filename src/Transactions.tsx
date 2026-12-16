@@ -1,3 +1,4 @@
+import { type Period, periodLabel } from "./PeriodPicker";
 import { YearCorrection } from "./YearCorrection";
 import { CategoryReview } from "./CategoryReview";
 import {
@@ -13,7 +14,6 @@ import {
   type LedgerData,
   type Entry,
   type Save,
-  months,
   today,
   plural,
   formatDate,
@@ -22,7 +22,7 @@ import {
 } from "./shared";
 type Props = {
   state: LedgerData;
-  month: string;
+  period: Period;
   full: boolean;
   save: Save;
   open: () => void;
@@ -32,7 +32,7 @@ type Props = {
 };
 export function Transactions({
   state,
-  month,
+  period,
   full,
   save,
   open,
@@ -45,8 +45,13 @@ export function Transactions({
     [filter, setFilter] = useState(""),
     [limit, setLimit] = useState(full ? 40 : 5);
   const [editing, edit] = useState<Entry>();
+  const displayDate = (date: string) =>
+    formatDate(date) +
+    (period.start.slice(0, 4) !== period.end.slice(0, 4)
+      ? " " + date.slice(0, 4)
+      : "");
   const monthly = state.entries
-    .filter((e) => e.date.startsWith(month))
+    .filter((e) => Ledger.inPeriod(e.date, period))
     .sort((a, b) => b.date.localeCompare(a.date));
   const label = (e: Entry) =>
     e.type === "income" ? Ledger.incomeSource(e) : e.category;
@@ -184,7 +189,7 @@ export function Transactions({
           <div className="table-wrap">
             <table>
               <caption className="visually-hidden">
-                Transactions for {months(month)}
+                Transactions for {periodLabel(period)}
               </caption>
               <thead>
                 <tr>
@@ -213,13 +218,13 @@ export function Transactions({
                         <span className="transaction-description">
                           <span>{e.merchant}</span>
                           <small className="transaction-meta">
-                            {formatDate(e.date)} · {e.account}
+                            {displayDate(e.date)} · {e.account}
                           </small>
                         </span>
                       </span>
                     </td>
                     <td className="date-cell">
-                      <time dateTime={e.date}>{formatDate(e.date)}</time>
+                      <time dateTime={e.date}>{displayDate(e.date)}</time>
                     </td>
                     <td className="account-cell">{e.account}</td>
                     <td>
@@ -264,7 +269,7 @@ export function Transactions({
               </>
             ) : (
               <>
-                <h3>No transactions this month</h3>
+                <h3>No transactions in this period</h3>
                 <button className="button button-primary" onClick={open}>
                   Import statements
                 </button>
@@ -290,7 +295,7 @@ export function Transactions({
           save={save}
           close={() => edit(undefined)}
           done={(date, message) => {
-            selectMonth(date.slice(0, 7));
+            if (!Ledger.inPeriod(date, period)) selectMonth(date.slice(0, 7));
             setKind("");
             setFilter("");
             toast(message);

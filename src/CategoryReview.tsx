@@ -125,8 +125,8 @@ function ReviewDialog({
             <span>
               <strong>{entry.merchant}</strong>
               <small>
-                {formatDate(entry.date)} · {entry.account} ·{" "}
-                {money(entry.cents)}
+                {formatDate(entry.date)} {entry.date.slice(0, 4)} ·{" "}
+                {entry.account} · {money(entry.cents)}
               </small>
               <span className="category-change">
                 {entry.category} → <Art category={category} />

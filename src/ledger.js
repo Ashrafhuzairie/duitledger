@@ -363,35 +363,62 @@ const Ledger = (() => {
   }
 
   function monthStats(entries, month, today) {
-    const [year, monthNumber] = month.split("-").map(Number);
-    const numDays = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-    const dayCount = month === today.slice(0, 7) ? +today.slice(8) : numDays;
-    const values = Array.from({ length: dayCount }, () => 0);
-    const incomeValues = Array.from({ length: dayCount }, () => 0);
+    return rangeStats(entries, calendarPeriod(month), today);
+  }
+
+  function calendarPeriod(key) {
+    const year = Number(key.slice(0, 4));
+    if (key.length === 4) return {start:key+"-01-01", end:key+"-12-31", mode:"Year"};
+    const end = new Date(Date.UTC(year, Number(key.slice(5)), 0)).toISOString().slice(0,10);
+    return {start:key+"-01", end, mode:"Month"};
+  }
+
+  function inPeriod(date, period) {
+    return date >= period.start && date <= period.end;
+  }
+
+  function rangeStats(entries, period, today) {
+    const {start, end, mode} = period;
+    const days = last => (Date.parse(last) - Date.parse(start)) / 86400000 + 1;
+    const dayCount = days(inPeriod(today, period) ? today : end);
+    const monthly = mode === "Year" || days(end) > 62;
+    const monthIndex = date => Number(date.slice(0,4))*12 + Number(date.slice(5,7));
+    const indexOf = date => monthly ? monthIndex(date)-monthIndex(start) : days(date)-1;
+    const scoped = entries.filter(entry => inPeriod(entry.date, period));
+    const last = mode === "Month" && inPeriod(today,period)
+      ? scoped.reduce((latest,e)=>e.date>latest?e.date:latest,today) : end;
+    const keys = Array.from({length:indexOf(last)+1}, (_,i)=>{
+      const date = new Date(start);
+      if (monthly) date.setUTCMonth(date.getUTCMonth()+i,1);
+      else date.setUTCDate(date.getUTCDate()+i);
+      return date.toISOString().slice(0,monthly?7:10);
+    });
+    const values = keys.map(()=>0);
+    const incomeValues = keys.map(()=>0);
     const sources = new Map();
     let income = 0, incomeCount = 0;
-    for (const entry of entries) {
-      if (entry.type !== "income" || entry.date.slice(0, 7) !== month) continue;
+    for (const entry of scoped) {
+      if (entry.type !== "income") continue;
       const source = incomeSource(entry);
       income += entry.cents;
       incomeCount++;
-      const index = +entry.date.slice(8) - 1;
-      if (index < dayCount) incomeValues[index] += entry.cents;
+      const index = indexOf(entry.date);
+      incomeValues[index] += entry.cents;
       sources.set(source, (sources.get(source) || 0) + entry.cents);
     }
-    const spending = entries.filter(entry => entry.type === "expense" && entry.date.slice(0, 7) === month);
+    const spending = scoped.filter(entry => entry.type === "expense");
     const categoryTotals = new Map();
     const merchants = new Set();
     let total = 0;
     for (const entry of spending) {
       total += entry.cents;
-      const dayIndex = +entry.date.slice(8) - 1;
-      if (dayIndex < dayCount) values[dayIndex] += entry.cents;
+      const dayIndex = indexOf(entry.date);
+      values[dayIndex] += entry.cents;
       categoryTotals.set(entry.category, (categoryTotals.get(entry.category) || 0) + entry.cents);
       merchants.add(normalize(entry.merchant));
     }
     return {
-      income, incomeCount, net: income - total, incomeValues,
+      keys, monthly, income, incomeCount, net: income - total, incomeValues,
       sources: [...sources].sort((a,b) => b[1] - a[1]),
       total, spending, values, dayCount, merchants: merchants.size,
       dailyAverage: Math.round(total / dayCount), categories: [...categoryTotals].sort((a, b) => b[1] - a[1])
@@ -403,7 +430,7 @@ const Ledger = (() => {
     return number === 1 ? (year - 1) + "-12" : year + "-" + String(number - 1).padStart(2, "0");
   }
 
-  return { yearChanges, categories, incomeSources, incomeSource, normalize, merchantKey, canRemember, suggestion, reviewSuggestion, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, monthStats, earlierMonth };
+  return { yearChanges, categories, incomeSources, incomeSource, normalize, merchantKey, canRemember, suggestion, reviewSuggestion, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, calendarPeriod, inPeriod, rangeStats, monthStats, earlierMonth };
 })();
 
 export default Ledger;
