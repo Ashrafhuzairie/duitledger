@@ -1,3 +1,4 @@
+import { ThemePicker } from "./Theme";
 import { Strength } from "./Password";
 import { Turnstile, siteKey } from "./Turnstile";
 import { useState, useEffect, type FormEvent } from "react";
@@ -105,15 +106,18 @@ export default function Auth({ notice }: { notice: string }) {
       <main className="auth-shell">
         <div className="auth-window">
           <section className="auth-intro" aria-label="DuitLedger">
-            <div className="brand">
-              <span className="brand-mark" aria-hidden="true">
-                <span></span>
-                <span></span>
-                <span></span>
-              </span>
-              <span>
-                Duit<span className="brand-accent">Ledger</span>
-              </span>
+            <div className="auth-brand-row">
+              <div className="brand">
+                <span className="brand-mark" aria-hidden="true">
+                  <span></span>
+                  <span></span>
+                  <span></span>
+                </span>
+                <span>
+                  Duit<span className="brand-accent">Ledger</span>
+                </span>
+              </div>
+              <ThemePicker />
             </div>
             <img src="/wallet.svg" alt="" width="360" height="280" />
             <div className="auth-copy">

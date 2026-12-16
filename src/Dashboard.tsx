@@ -1,4 +1,5 @@
-import { useState, useLayoutEffect, useEffect, useRef } from "react";
+import { ThemePicker, useTheme } from "./Theme";
+import { useState, useEffect, useRef } from "react";
 import { Security } from "./Security";
 import { Overview, Icon } from "./Overview";
 import { Transactions } from "./Transactions";
@@ -15,21 +16,6 @@ import {
   plural,
 } from "./shared";
 
-const colors = {
-  citrus: "#f4f5ef",
-  mint: "#eff2fc",
-  plum: "#f9f0e9",
-  blue: "#f4f7fd",
-};
-const key = "duitledger.theme.v1";
-function readTheme() {
-  try {
-    const saved = localStorage.getItem(key);
-    if (saved && Object.hasOwn(colors, saved))
-      return saved as keyof typeof colors;
-  } catch {}
-  return "citrus";
-}
 function currentPage() {
   const hash = location.hash.slice(1);
   return Object.hasOwn(pageDetails, hash)
@@ -40,17 +26,10 @@ type Props = { state: LedgerData; save: Save; email?: string };
 export default function Dashboard({ state, save, email }: Props) {
   const [page, setPage] = useState(currentPage),
     [month, setMonth] = useState(thisMonth),
-    [theme, setTheme] = useState(readTheme);
+    { theme } = useTheme();
   const [files, setFiles] = useState<Statement[]>(),
     [message, toast] = useState("");
-  const picker = useRef<HTMLDetailsElement>(null);
   const [title, description] = pageDetails[page];
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", colors[theme]);
-  }, [theme]);
   useEffect(() => {
     const change = () => {
       if (location.hash !== "#main") {
@@ -58,19 +37,8 @@ export default function Dashboard({ state, save, email }: Props) {
         window.scrollTo(0, 0);
       }
     };
-    const outside = (e: MouseEvent) => {
-      if (picker.current && !picker.current.contains(e.target as Node))
-        picker.current.open = false;
-    };
-    const sync = () => setTheme(readTheme());
     window.addEventListener("hashchange", change);
-    document.addEventListener("click", outside);
-    window.addEventListener("storage", sync);
-    return () => {
-      window.removeEventListener("hashchange", change);
-      document.removeEventListener("click", outside);
-      window.removeEventListener("storage", sync);
-    };
+    return () => window.removeEventListener("hashchange", change);
   }, []);
   useEffect(() => {
     document.title = title + " · DuitLedger";
@@ -196,118 +164,7 @@ export default function Dashboard({ state, save, email }: Props) {
                       &#xe136;
                     </i>
                   </label>
-                  <details
-                    className="theme-picker"
-                    id="theme-picker"
-                    ref={picker}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") {
-                        e.currentTarget.open = false;
-                        e.currentTarget.querySelector("summary")?.focus();
-                      }
-                    }}
-                  >
-                    <summary className="button button-outline">
-                      <span className="theme-swatches" aria-hidden="true">
-                        <i></i>
-                        <i></i>
-                        <i></i>
-                      </span>
-                      Theme
-                      <i className="icon theme-chevron" aria-hidden="true">
-                        &#xe136;
-                      </i>
-                    </summary>
-                    <fieldset className="theme-menu">
-                      <legend className="visually-hidden">
-                        Dashboard theme
-                      </legend>
-                      <label className="theme-option theme-option-citrus">
-                        <input
-                          type="radio"
-                          name="ledger-theme"
-                          id="theme-citrus"
-                          value="citrus"
-                          checked={theme === "citrus"}
-                          onChange={() => {
-                            setTheme("citrus");
-                            try {
-                              localStorage.setItem(key, "citrus");
-                            } catch {}
-                          }}
-                        />
-                        <span className="theme-swatches" aria-hidden="true">
-                          <i></i>
-                          <i></i>
-                          <i></i>
-                        </span>
-                        <span>Teal &amp; Citrus</span>
-                      </label>
-                      <label className="theme-option theme-option-mint">
-                        <input
-                          type="radio"
-                          name="ledger-theme"
-                          id="theme-mint"
-                          value="mint"
-                          checked={theme === "mint"}
-                          onChange={() => {
-                            setTheme("mint");
-                            try {
-                              localStorage.setItem(key, "mint");
-                            } catch {}
-                          }}
-                        />
-                        <span className="theme-swatches" aria-hidden="true">
-                          <i></i>
-                          <i></i>
-                          <i></i>
-                        </span>
-                        <span>Indigo &amp; Mint</span>
-                      </label>
-                      <label className="theme-option theme-option-plum">
-                        <input
-                          type="radio"
-                          name="ledger-theme"
-                          id="theme-plum"
-                          value="plum"
-                          checked={theme === "plum"}
-                          onChange={() => {
-                            setTheme("plum");
-                            try {
-                              localStorage.setItem(key, "plum");
-                            } catch {}
-                          }}
-                        />
-                        <span className="theme-swatches" aria-hidden="true">
-                          <i></i>
-                          <i></i>
-                          <i></i>
-                        </span>
-                        <span>Plum &amp; Terracotta</span>
-                      </label>
-                      <label className="theme-option theme-option-blue">
-                        <input
-                          type="radio"
-                          name="ledger-theme"
-                          id="theme-blue"
-                          value="blue"
-                          checked={theme === "blue"}
-                          onChange={() => {
-                            setTheme("blue");
-                            try {
-                              localStorage.setItem(key, "blue");
-                            } catch {}
-                          }}
-                        />
-                        <span className="theme-swatches" aria-hidden="true">
-                          <i></i>
-                          <i></i>
-                          <i></i>
-                        </span>
-                        <span>Blue &amp; White</span>
-                      </label>
-                    </fieldset>
-                  </details>
+                  <ThemePicker />
                 </div>
                 <button
                   className="button button-primary import-primary"

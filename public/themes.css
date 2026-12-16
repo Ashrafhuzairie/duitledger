@@ -163,3 +163,42 @@
   --hue-home: 0deg;
   --hue-gifts: 0deg;
 }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a1120;
+  --paper: #141f32;
+  --ink: #f0f5ff;
+  --muted: #afc1d8;
+  --line: #31415a;
+  --accent: #61e4cc;
+  --accent-strong: #91f1dc;
+  --hero-end: #72c7ff;
+  --hero-ink: #061b29;
+  --chart-fill: #1f565d;
+  --chart-fade: #142234;
+  --chart-guide: #76a6b4;
+  --tone-lunch: #ffae73;
+  --tone-dinner: #ef88b9;
+  --tone-snacks: #ffcf69;
+  --tone-dining: #ff8c83;
+  --tone-groceries: #54d9b4;
+  --tone-transport: #72b7ff;
+  --tone-shopping: #dc99f4;
+  --tone-bills: #aa9cff;
+  --tone-entertainment: #859efa;
+  --tone-health: #60d9ec;
+  --tone-other: #9daec5;
+  --tone-income: #70dfa0;
+  --tone-transfers: #9ab9ea;
+  --tone-travel: #60c5fa;
+  --tone-home: #eab995;
+  --tone-gifts: #ffa6cf;
+  --glass-edge: #93baff29;
+  --glass-panel: #141f32ef;
+  --glass-chrome: #111d30;
+  --glass-shadow: inset 0 1px #ffffff0a, 0 8px 24px #02071130;
+  --chrome-shadow: inset 0 1px #ffffff12, 0 14px 36px #01061275;
+  --shadow: 0 2px 7px #0002;
+  --shadow-raised: 0 8px 30px #0006;
+}
