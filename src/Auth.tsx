@@ -1,3 +1,4 @@
+import { Guide } from "./Guide";
 import { authError } from "./utils/authError";
 import { ThemePicker } from "./Theme";
 import { Strength } from "./Password";
@@ -250,6 +251,7 @@ export default function Auth({ notice }: { notice: string }) {
                 </>
               )}
             </p>
+            <Guide signedOut />
           </section>
         </div>
       </main>

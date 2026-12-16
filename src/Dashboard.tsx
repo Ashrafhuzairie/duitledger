@@ -1,3 +1,4 @@
+import { Guide } from "./Guide";
 import { ThemePicker, useTheme } from "./Theme";
 import { useState, useEffect, useRef } from "react";
 import { Security } from "./Security";
@@ -126,6 +127,7 @@ export default function Dashboard({ state, save, email }: Props) {
               <span>Account</span>
             </a>
           </nav>
+          <Guide />
           <div className="sidebar-footer">
             <span className="privacy-icon">
               <i className="icon" aria-hidden="true">
@@ -312,7 +314,7 @@ function Imports({
   state: LedgerData;
   review: (files: Statement[]) => void;
 }) {
-  const ref = useRef<HTMLElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(
     () =>
       mountInbox(
@@ -351,11 +353,13 @@ function Imports({
         </article>
       </section>
       <section
-        ref={ref}
         id="telegram-inbox"
         className="panel telegram-inbox"
         aria-labelledby="telegram-inbox-title"
-      />
+      >
+        <div ref={ref} />
+        <Guide initial="telegram" />
+      </section>
       <section className="panel import-history">
         <div className="panel-heading">
           <div>

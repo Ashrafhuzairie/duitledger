@@ -1,0 +1,191 @@
+.guide-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-strong);
+  font-weight: 630;
+  font-size: 0.87rem;
+  padding: 4px 8px;
+  border-radius: 12px;
+}
+.guide-trigger span {
+  display: grid;
+  place-items: center;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  width: 17px;
+  height: 17px;
+  font-size: 0.74rem;
+  font-weight: 750;
+}
+.guide-trigger:hover {
+  background: var(--soft);
+}
+.sidebar .guide-trigger {
+  align-self: flex-start;
+  margin-top: 8px;
+  padding-inline: 12px;
+}
+.auth-panel .guide-trigger {
+  justify-self: center;
+  margin-top: -16px;
+}
+.telegram-inbox .guide-trigger {
+  margin: 8px 0 -6px -7px;
+}
+body:has(.guide[open]) {
+  overflow: hidden;
+}
+.guide {
+  width: min(580px, calc(100% - 24px));
+  text-align: left;
+  background: var(--paper);
+}
+.guide-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 15px 10px 22px;
+  font-size: 0.9rem;
+  font-weight: 650;
+  color: var(--accent-strong);
+}
+.guide-head .icon-button {
+  font-size: 1.5rem;
+  background: var(--soft);
+  border-radius: 50%;
+}
+.guide-topics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin: 0 20px;
+  padding: 4px;
+}
+.guide-topics button {
+  border: none;
+  background: transparent;
+  min-height: 37px;
+  font-size: 0.84rem;
+  font-weight: 620;
+  color: var(--muted);
+  border-radius: 12px;
+}
+.guide-topics button[aria-pressed="true"] {
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  color: var(--accent-strong);
+}
+.guide h2 {
+  font-size: 1.5rem;
+  letter-spacing: -0.04em;
+}
+.guide ol {
+  list-style: none;
+  margin: 18px 0;
+  padding: 0;
+  counter-reset: step;
+}
+.guide li {
+  position: relative;
+  padding: 0 0 17px 43px;
+  counter-increment: step;
+}
+.guide li:last-child {
+  padding-bottom: 0;
+}
+.guide li:before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--soft-active);
+  color: var(--accent-strong);
+  width: 31px;
+  height: 31px;
+  font-size: 0.86rem;
+  font-weight: 730;
+}
+.guide li:not(:last-child):after {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 35px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--accent-line);
+}
+.guide h3 {
+  font-size: 0.98rem;
+  letter-spacing: -0.02em;
+}
+.guide p {
+  color: var(--muted);
+  line-height: 1.55;
+  margin-top: 4px;
+  font-size: 0.89rem;
+}
+.guide b {
+  font-weight: 620;
+  color: var(--ink);
+}
+.guide code,
+.guide p a {
+  font-weight: 650;
+  color: var(--accent-strong);
+}
+.guide p a {
+  text-decoration: underline;
+}
+.guide details {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.guide summary {
+  cursor: pointer;
+  font-weight: 630;
+  color: var(--accent-strong);
+  font-size: 0.89rem;
+}
+.guide details p {
+  margin-top: 9px;
+}
+@media (max-width: 880px) {
+  .sidebar:has(.guide-trigger) {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sidebar .guide-trigger {
+    margin: 0;
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 480px) {
+  .guide-topics {
+    margin-inline: 12px;
+  }
+  .guide-topics button {
+    font-size: 0.77rem;
+    padding: 3px;
+  }
+  .guide-head {
+    padding-inline: 15px;
+  }
+  .guide li {
+    padding-left: 38px;
+  }
+  .guide h2 {
+    font-size: 1.27rem;
+  }
+}

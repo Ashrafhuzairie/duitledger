@@ -6,6 +6,8 @@ See [security and financial data handling](SECURITY.md) for session limits, stor
 
 ## Get started
 
+Select **Help & guides** on the sign-in screen or dashboard for step-by-step instructions on importing statements, pairing Telegram and managing your ledger. In **Imports → Telegram Inbox**, select **How to link your bot** to open the Telegram instructions directly. Expand **Pairing still pending?** if the bot does not confirm the link.
+
 [Sign in](https://duitledger.ashrafhuzairie.workers.dev/login) or [create an account](https://duitledger.ashrafhuzairie.workers.dev/signup). Confirm the new account by email. A new ledger has no entries, saved rules or import history. Your first statement populates the charts.
 
 ## Import a month of statements
