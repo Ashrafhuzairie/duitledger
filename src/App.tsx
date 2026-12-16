@@ -1,16 +1,26 @@
 import { lazy, Suspense, useState, useEffect } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { supabase } from "./utils/supabase";
+import { watchActivity } from "./utils/session";
+import { supabase, endSession } from "./utils/supabase";
 import Auth from "./Auth";
 const Dashboard = lazy(() => import("./Dashboard"));
 import type { LedgerData } from "./shared";
 
 export default function App() {
   const [session, setSession] = useState<Session | null>();
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(
+    new URLSearchParams(location.search).has("timeout")
+      ? "Signed out after 15 minutes of inactivity. Please sign in again."
+      : "",
+  );
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (userId) return watchActivity(() => void endSession(true));
+  }, [userId]);
   useEffect(() => {
     const query = new URLSearchParams(location.search);
-    const token_hash = query.get("token_hash");
+    const fragment = new URLSearchParams(location.hash.slice(1));
+    const token_hash = fragment.get("token_hash") ?? query.get("token_hash");
     const confirming = location.pathname === "/auth/confirm";
     let pending = confirming;
     const {
@@ -22,7 +32,11 @@ export default function App() {
       history.replaceState(null, "", "/login");
       async function confirm() {
         try {
-          if (!token_hash || query.get("type") !== "email") throw new Error();
+          if (
+            !token_hash ||
+            (fragment.get("type") ?? query.get("type")) !== "email"
+          )
+            throw new Error();
           const { data, error } = await supabase.auth.verifyOtp({
             token_hash,
             type: "email",
@@ -126,7 +140,7 @@ function Account({ session }: { session: Session }) {
               </button>
               <button
                 className="button button-outline"
-                onClick={() => void supabase.auth.signOut({ scope: "local" })}
+                onClick={() => void endSession()}
               >
                 Sign out
               </button>

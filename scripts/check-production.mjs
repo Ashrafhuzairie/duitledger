@@ -39,6 +39,16 @@ async function request(path, status) {
 async function check() {
   for (const route of ["/", "/login", "/signup", "/auth/confirm"]) {
     const response = await request(route, 200);
+    assert.match(
+      response.headers.get("Content-Security-Policy") ?? "",
+      /frame-ancestors 'none'/,
+    );
+    assert.equal(response.headers.get("Referrer-Policy"), "no-referrer");
+    assert.match(response.headers.get("Cache-Control") ?? "", /no-store/);
+    assert.match(
+      response.headers.get("Strict-Transport-Security") ?? "",
+      /max-age=[1-9]/,
+    );
     const html = await response.text();
     assert.ok(
       html.includes(entry),
@@ -50,6 +60,12 @@ async function check() {
     );
   }
   const ledger = await request("/api/ledger", 401);
+  assert.match(ledger.headers.get("Cache-Control") ?? "", /no-store/);
+  const sheetWorker = await request("/spreadsheet/read-worker.js", 200);
+  assert.match(
+    sheetWorker.headers.get("Content-Security-Policy") ?? "",
+    /connect-src 'none'/,
+  );
   assert.ok(
     (await ledger.json()).error,
     "A signed-out ledger request should return an error",
@@ -67,7 +83,7 @@ for (let attempt = 1; ; attempt++) {
   try {
     await check();
     console.log(
-      "Verified account routes, anonymous ledger protection and published assets on " +
+      "Verified security headers, account routes, anonymous ledger protection and published assets on " +
         origin,
     );
     break;

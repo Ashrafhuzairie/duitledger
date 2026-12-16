@@ -25,8 +25,11 @@ const Ledger = (() => {
 
   function tableRows(text, delimiter) {
     const rows = [];
+    let cells=0;
     let row = [], field = "", quoted = false;
     for (let i = 0; i < text.length; i++) {
+      if (row.length >= 128 || rows.length > 20000 || field.length > 32768 || cells>500000)
+        throw new Error("This table exceeds the import limits. Export a shorter statement.");
       const char = text[i];
       if (char === '"') {
         if (quoted && text[i + 1] === '"') {
@@ -38,6 +41,7 @@ const Ledger = (() => {
           field += char;
         }
       } else if (!quoted && (char === delimiter || char === "\n" || char === "\r")) {
+        cells++;
         row.push(field.trim());
         field = "";
         if (char !== delimiter) {

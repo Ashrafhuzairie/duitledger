@@ -2,6 +2,8 @@
 
 DuitLedger tracks spending in Malaysian ringgit from bank, card, Spendee, and Touch ’n Go statements. Upload a batch, review the suggested categories, and save it to your account.
 
+See [security and financial data handling](SECURITY.md) for session limits, storage details and deployment safeguards.
+
 ## Get started
 
 [Sign in](https://duitledger.ashrafhuzairie.workers.dev/login) or [create an account](https://duitledger.ashrafhuzairie.workers.dev/signup). Confirm the new account by email. A new ledger has no entries, saved rules or import history. Your first statement populates the charts.
@@ -20,7 +22,7 @@ React 19 and TypeScript render the account screens, dashboard, charts and transa
 
 
 - **Cloudflare Workers** serves the dashboard, signup and login pages, authenticated API, and Telegram webhook.
-- **Supabase Auth** verifies email and manages email-and-password accounts. The React app uses the Supabase SDK directly for authentication and ledger access. Sessions use sessionStorage in the browser tab. Users on the previous cookie-based version should sign in again. The Worker verifies the access token on Telegram requests.
+- **Supabase Auth** verifies email and manages email-and-password accounts. The React app uses the Supabase SDK directly for authentication and ledger access. Sessions use sessionStorage in the browser tab and expire locally after 15 minutes of inactivity. Users on the previous cookie-based version should sign in again. The Worker verifies the access token on Telegram requests.
 - **Supabase Postgres** stores each user's ledger and Telegram inbox. Row-level security restricts ledger reads to the owner. Saved revisions protect against overwriting newer data from another tab or device.
 - **Telegram** pairs a bot with an account using a link that expires after 30 minutes. The Worker encrypts each bot token with a hosting secret, checks Telegram's webhook secret, and queues documents from the paired sender. It retrieves PDFs on demand. The browser still reads and categorises the statements.
 
@@ -35,7 +37,7 @@ The project URL in `wrangler.jsonc` is `https://anyfuhucbxlvvxexidgv.supabase.co
 3. In the **Confirm signup** email template, use the following confirmation link so the React app can exchange the token for an authenticated session.
 
 ```html
-<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&amp;type=email">Confirm your email</a>
+<a href="{{ .SiteURL }}/auth/confirm#token_hash={{ .TokenHash }}&amp;type=email">Confirm your email</a>
 ```
 
 ### 2. Cloudflare
@@ -105,7 +107,7 @@ npm run build
 npm run verify:live
 ```
 
-Run [the database test](tests/ledger-isolation.sql) in a test project's SQL Editor to check that each account can save only its own ledger and that outdated revisions are rejected. It rolls back its test data. The two Telegram tables intentionally have row-level security enabled with no client policies. Only the Worker uses the service key to access them.
+The automated suite runs the database ownership checks in an ephemeral PGlite database. For additional verification, run [the database test](tests/ledger-isolation.sql) in a test project's SQL Editor to check that each account can save only its own ledger and that outdated revisions are rejected. It rolls back its test data. The two Telegram tables intentionally have row-level security enabled with no client policies. Only the Worker uses the service key to access them.
 
 The Node.js test suite mocks Supabase and Telegram to exercise signup, account isolation, concurrent saves, pairing, repeat delivery, and PDF access.
 

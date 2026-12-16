@@ -9,7 +9,15 @@ export default function Auth({ notice }: { notice: string }) {
   const [sent, setSent] = useState(false);
   useEffect(() => {
     document.title = title + " · DuitLedger";
+    const mask = () => reveal(false);
+    window.addEventListener("blur", mask);
+    return () => window.removeEventListener("blur", mask);
   }, [title]);
+  useEffect(() => {
+    if (!visible) return;
+    const timer = setTimeout(() => reveal(false), 10000);
+    return () => clearTimeout(timer);
+  }, [visible]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -18,6 +26,7 @@ export default function Auth({ notice }: { notice: string }) {
       email: String(fields.get("email")).trim(),
       password: String(fields.get("password")),
     };
+    reveal(false);
     setBusy(true);
     setMessage("");
     try {
@@ -37,9 +46,16 @@ export default function Auth({ notice }: { notice: string }) {
       }
     } catch (err) {
       setMessage(
-        err instanceof Error
-          ? err.message
-          : "Unable to reach Supabase. Please try again.",
+        err instanceof Error && "status" in err && err.status === 429
+          ? "Too many attempts. Please wait a few minutes."
+          : err instanceof Error &&
+              "status" in err &&
+              Number(err.status) >= 400 &&
+              Number(err.status) < 500
+            ? signup
+              ? "Check your email and password. If you already have an account, sign in."
+              : "Check your email, password and email confirmation."
+            : "Unable to reach Supabase. Please try again.",
       );
     } finally {
       setBusy(false);
@@ -110,7 +126,7 @@ export default function Auth({ notice }: { notice: string }) {
                     id="password"
                     className="field-input"
                     type={visible ? "text" : "password"}
-                    minLength={signup ? 8 : undefined}
+                    minLength={signup ? 12 : undefined}
                     name="password"
                     autoComplete={signup ? "new-password" : "current-password"}
                     required
@@ -140,7 +156,7 @@ export default function Auth({ notice }: { notice: string }) {
                   </button>
                 </div>
                 <p className="form-hint" id="password-help" hidden={!signup}>
-                  Use at least 8 characters.
+                  Use a unique password with at least 12 characters.
                 </p>
               </div>
               <p

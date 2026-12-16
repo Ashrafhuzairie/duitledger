@@ -8,6 +8,9 @@
     "SUPABASE_PUBLIC_CLIENT_KEY": "sb_publishable_S0o5E3LgpY_Ytkh8gyXMCg_57XYOj_4",
     "DUITLEDGER_ORIGIN": "https://duitledger.ashrafhuzairie.workers.dev"
   },
+  "ratelimits": [
+    { "name": "TELEGRAM_LIMIT", "namespace_id": "731094", "simple": { "limit": 60, "period": 60 } }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

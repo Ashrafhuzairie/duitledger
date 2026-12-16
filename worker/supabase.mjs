@@ -60,94 +60,18 @@ export async function sb(env, path, { method = "GET", data, access, admin = fals
   return { response, payload };
 }
 
-const accessCookie = "__Host-duitledger-access";
-const refreshCookie = "__Host-duitledger-refresh";
-
-function getCookie(request, name) {
-  return request.headers.get("Cookie")?.split(";").map(cookie => cookie.trim())
-    .find(cookie => cookie.startsWith(name + "="))?.slice(name.length + 1);
-}
-
-function setCookie(response, name, value, maxAge) {
-  response.headers.append("Set-Cookie", name + "=" + value + "; Path=/; Max-Age=" + maxAge + "; Secure; HttpOnly; SameSite=Lax");
-}
-
-export function setSession(response, tokens) {
-  if (tokens?.access_token && tokens.refresh_token) {
-    setCookie(response, accessCookie, tokens.access_token, Math.min(tokens.expires_in || 3600, 3600));
-    setCookie(response, refreshCookie, tokens.refresh_token, 60 * 60 * 24 * 30);
-  }
-  return response;
-}
-
+// Only the current Supabase SDK session can authorize a Worker request.
 export async function currentSession(request, env) {
-  const authorization = request.headers.get("Authorization");
-  const access = authorization === null ? getCookie(request, accessCookie) :
-    /^Bearer ([^\s]+)$/i.exec(authorization)?.[1];
-  if (access) {
-    const { response, payload } = await sb(env, "/auth/v1/user", { access });
-    if (response.ok && payload?.id) return { access, user: payload };
-    if (response.status >= 500) throw new HttpError("Sign-in service is temporarily unavailable.", 502);
-  }
-  if (authorization !== null) return null;
-  const refresh = getCookie(request, refreshCookie);
-  if (!refresh) return null;
-  const { response, payload } = await sb(env, "/auth/v1/token?grant_type=refresh_token", {
-    method: "POST", data: { refresh_token: refresh }
-  });
-  if (!response.ok || !payload?.user?.id || !payload.access_token) return null;
-  return { access: payload.access_token, user: payload.user, tokens: payload };
+  const access = /^Bearer ([^\s]+)$/i.exec(request.headers.get("Authorization") || "")?.[1];
+  if (!access || access.length > 8192) return null;
+  const { response, payload } = await sb(env, "/auth/v1/user", { access });
+  if (response.ok && payload?.id) return { access, user: payload };
+  if (response.status >= 500) throw new HttpError("Sign-in service is temporarily unavailable.", 502);
+  return null;
 }
 
 export function requireSameOrigin(request) {
   if (request.headers.get("Origin") !== new URL(request.url).origin) {
     throw new HttpError("Open this action from DuitLedger.", 403);
   }
-}
-
-export async function authenticate(request, env, route) {
-  if (request.method !== "POST") throw new HttpError("Method not allowed.", 405);
-  requireSameOrigin(request);
-  if (route === "logout") {
-    const access = getCookie(request, accessCookie);
-    if (access) await sb(env, "/auth/v1/logout?scope=local", { method: "POST", access }).catch(() => {});
-    const result = json({ signedOut: true });
-    setCookie(result, accessCookie, "", 0);
-    setCookie(result, refreshCookie, "", 0);
-    return result;
-  }
-
-  const input = await body(request);
-  const email = typeof input?.email === "string" ? input.email.trim() : "";
-  const password = typeof input?.password === "string" ? input.password : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || password.length > 1024 ||
-      (route === "signup" ? password.length < 8 : !password)) {
-    throw new HttpError("Enter an email address and a valid password.");
-  }
-  const endpoint = route === "signup" ? "/auth/v1/signup" : "/auth/v1/token?grant_type=password";
-  const { response, payload } = await sb(env, endpoint, { method: "POST", data: { email, password } });
-  if (!response.ok) {
-    const message = response.status === 429 ? "Too many attempts. Try again in a few minutes." :
-      response.status >= 500 ? "The sign-in service is temporarily unavailable." :
-        route === "signup" ? "Signup could not be completed. Check the email address and password." :
-          payload?.error_code === "email_not_confirmed" ? "Confirm your email before signing in." : "Check your email and password.";
-    throw new HttpError(message, response.status === 429 ? 429 : response.status >= 500 ? 502 : 401);
-  }
-  return setSession(json({ checkEmail: !payload?.access_token }), payload);
-}
-
-export async function confirmEmail(request, env) {
-  const url = new URL(request.url);
-  const token = url.searchParams.get("token_hash");
-  if (request.method !== "GET" || !token || token.length > 512 || url.searchParams.get("type") !== "email") {
-    return new Response(null, { status: 303, headers: { Location: "/login?confirmation=invalid", "Referrer-Policy": "no-referrer" } });
-  }
-  const { response, payload } = await sb(env, "/auth/v1/verify", {
-    method: "POST", data: { token_hash: token, type: "email" }
-  });
-  const result = new Response(null, {
-    status: 303,
-    headers: { Location: response.ok && payload?.access_token ? "/" : "/login?confirmation=invalid", "Referrer-Policy": "no-referrer" }
-  });
-  return setSession(result, response.ok ? payload : null);
 }

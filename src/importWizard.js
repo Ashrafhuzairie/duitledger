@@ -151,6 +151,14 @@ export function mountImport(root, state, saveState, onComplete, files) {
       updateImportError("Import up to 20 statements at a time.");
       return;
     }
+    const totalBytes = [...list, ...importBatch].reduce(
+      (n, file) => n + (file.size || 0),
+      0,
+    );
+    if (totalBytes > 60 * 1024 * 1024) {
+      updateImportError("Choose at most 60 MB of statements per batch.");
+      return;
+    }
     const token = ++readingFile;
     const firstNew = importBatch.length;
     const source = $("#import-source")?.value || "auto";
@@ -173,6 +181,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
         order: "dmy",
         sign: "",
         month: "",
+        size: file.size,
         telegramId: file.telegramId,
       };
       try {

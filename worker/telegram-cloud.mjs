@@ -112,10 +112,36 @@ async function subscribe(request, env, connection, token) {
   return view(env, { ...connection, webhook_ready: true });
 }
 
+// Enforce the limit even when upstream omits Content-Length. Never forward
+// an arbitrary document body to the browser as an inline PDF.
+export async function checkedPdf(response) {
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    if (Number(response.headers.get("Content-Length")) > maxFileSize)
+      throw new HttpError("The statement exceeds 20 MB.", 413);
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxFileSize) throw new HttpError("The statement exceeds 20 MB.", 413);
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  const file = new Blob(chunks,{type:"application/pdf"});
+  if (await file.slice(0,5).text() !== "%PDF-") throw new HttpError("Choose a PDF statement.",422);
+  return file;
+}
+
 export async function telegramRoute(request, env, user, action) {
   if (!["GET", "POST"].includes(request.method) || (request.method === "GET" && action !== "status")) {
     throw new HttpError("Method not allowed.", 405);
   }
+  if (env.DUITLEDGER_ORIGIN && new URL(request.url).origin !== env.DUITLEDGER_ORIGIN)
+    throw new HttpError("Use the configured DuitLedger site for Telegram.", 403);
   if (!env.SUPABASE_SERVICE_ROLE_KEY || !env.TELEGRAM_ENCRYPTION_KEY) {
     if (action === "status") return json({ unavailable: true, files: [] });
     throw new HttpError("Telegram Inbox is not configured yet.", 503);
@@ -180,9 +206,9 @@ export async function telegramRoute(request, env, user, action) {
       signal: AbortSignal.timeout(20000), redirect: "manual"
     });
     if (!response.ok || !response.body) throw new HttpError("The statement couldn’t be downloaded. Try again.", 502);
-    if (Number(response.headers.get("Content-Length")) > maxFileSize) throw new HttpError("The statement exceeds 20 MB.", 413);
-    return new Response(response.body, {
-      headers: { "Content-Type": "application/pdf", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }
+    const pdf = await checkedPdf(response);
+    return new Response(pdf, {
+      headers: { "Content-Disposition": "attachment; filename=statement.pdf", "Content-Type": "application/pdf", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }
     });
   }
   throw new HttpError("Not found.", 404);
@@ -202,9 +228,9 @@ export async function telegramWebhook(request, env, id) {
 
   if (!connection.telegram_user_id) {
     const code = message.text?.match(/^\/start ([A-Za-z0-9_-]{43})$/)?.[1];
-    if (!code || Date.parse(connection.pairing_expires_at) < Date.now() ||
+    if (!code || !(Date.parse(connection.pairing_expires_at) > Date.now()) ||
         !sameText(await hash(code), connection.pairing_hash)) return json({ ok: true });
-    const linked = await db(env, "telegram_connections", "?" + by("id", id) + "&telegram_user_id=is.null", {
+    const linked = await db(env, "telegram_connections", "?" + by("id", id) + "&telegram_user_id=is.null&" + by("pairing_hash",connection.pairing_hash) + "&pairing_expires_at=gt.now", {
       method: "PATCH", prefer: "return=representation", data: { telegram_user_id: sender.id }
     });
     return linked?.length ? json({ method: "sendMessage", chat_id: sender.id, text: "Linked to DuitLedger. Send your statement PDFs here." }) : json({ ok: true });

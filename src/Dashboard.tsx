@@ -1,5 +1,5 @@
 import { useState, useLayoutEffect, useEffect, useRef } from "react";
-import { supabase } from "./utils/supabase";
+import { endSession } from "./utils/supabase";
 import { Overview, Icon } from "./Overview";
 import { Transactions } from "./Transactions";
 import { mountImport } from "./importWizard";
@@ -79,10 +79,6 @@ export default function Dashboard({ state, save, email }: Props) {
     const timer = setTimeout(() => toast(""), 3800);
     return () => clearTimeout(timer);
   }, [message]);
-  async function logout() {
-    const { error } = await supabase.auth.signOut({ scope: "local" });
-    if (error) toast(error.message);
-  }
   const options = [
     ...new Set([thisMonth, ...state.entries.map((e) => e.date.slice(0, 7))]),
   ]
@@ -350,10 +346,14 @@ export default function Dashboard({ state, save, email }: Props) {
                 <section className="panel account-panel">
                   <h2>Signed in</h2>
                   <p className="form-hint">{email}</p>
+                  <p className="form-hint">
+                    This tab signs out after 15 minutes of inactivity. Save your
+                    imports before stepping away.
+                  </p>
                   <button
                     className="button button-outline"
                     data-action="sign-out"
-                    onClick={logout}
+                    onClick={() => void endSession()}
                   >
                     Sign out
                   </button>

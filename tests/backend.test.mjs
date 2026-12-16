@@ -9,11 +9,11 @@ const botToken = ["123456789", "test".repeat(8)].join(":");
 const encryptedKey = "ab".repeat(32);
 const empty = { started: false, entries: [], history: [], rules: {} };
 
-test("signup, private ledger, and paired Telegram delivery", async t => {
+test("SDK session, private ledger, and paired Telegram delivery", async t => {
   let connection;
   let telegramURL;
   let webhookSecret;
-  let authenticationCalls = 0;
+
   const ledgers = new Map();
   const documents = [];
   const env = {
@@ -39,14 +39,6 @@ test("signup, private ledger, and paired Telegram delivery", async t => {
     }
     assert.equal(url.host, "supabase.test");
 
-    if (url.pathname === "/auth/v1/signup") {
-      authenticationCalls++;
-      assert.equal(data.email, "alice@example.test");
-      return Response.json({ id: alice });
-    }
-    if (url.pathname === "/auth/v1/token") return Response.json({
-      user: { id: alice, email: "alice@example.test" }, access_token: alice, refresh_token: "test-refresh", expires_in: 3600
-    });
     if (url.pathname === "/auth/v1/user") return Response.json({
       id: options.headers.Authorization.slice(7), email: "alice@example.test"
     });
@@ -89,7 +81,7 @@ test("signup, private ledger, and paired Telegram delivery", async t => {
   function request(path, { method = "GET", data, auth, extra = {} } = {}) {
     const headers = new Headers(extra);
     if (auth) {
-      headers.set("Cookie", "__Host-duitledger-access=" + auth);
+      headers.set("Authorization","Bearer "+auth);
       if (!headers.has("X-DuitLedger-Account")) headers.set("X-DuitLedger-Account", auth);
     }
     if (data !== undefined) headers.set("Content-Type", "application/json");
@@ -102,12 +94,7 @@ test("signup, private ledger, and paired Telegram delivery", async t => {
   for (const path of ["/", "/login", "/auth/confirm"]) assert.equal(await (await request(path)).text(), "asset /index.html");
   assert.equal(await (await request("/signup")).text(), "asset /index.html");
   assert.equal((await request("/api/ledger")).status, 401);
-  const credentials = { email: "alice@example.test", password: "test-pass-123" };
-  assert.equal((await request("/api/auth/signup", { method: "POST", data: credentials, extra: { Origin: "https://other.test" } })).status, 403);
-  assert.equal((await (await request("/api/auth/signup", { method: "POST", data: credentials })).json()).checkEmail, true);
-  assert.equal(authenticationCalls, 1);
-  const logIn = await request("/api/auth/login", { method: "POST", data: credentials });
-  assert.match(logIn.headers.get("Set-Cookie"), /HttpOnly/);
+  assert.equal((await request("/api/telegram/connect", { method: "POST",auth:alice, data:{},extra:{Origin:"https://other.test"} })).status,403);
   assert.equal(await (await request("/", { auth: alice })).text(), "asset /index.html");
   const write = { method: "PUT", auth: alice, data: { revision: 0, data: { ...empty, started: true } } };
   assert.equal((await request("/api/ledger", { ...write, auth: bob, extra: { "X-DuitLedger-Account": alice } })).status, 412);
@@ -138,50 +125,20 @@ test("signup, private ledger, and paired Telegram delivery", async t => {
   assert.equal(await (await request("/api/telegram/file", { ...file, auth: alice })).text(), "%PDF-mock");
 });
 
-test("confirmation links, refresh rotation and sign-out", async t => {
-  const env = { SUPABASE_URL: "https://supabase.test", SUPABASE_PUBLISHABLE_KEY: "test-public" };
-  const tokens = { user: { id: alice }, access_token: "new-access", refresh_token: "new-refresh", expires_in: 3600 };
-  const request = (path, options = {}) => worker.fetch(new Request(site + path, options), env);
-  let loggedOut = false;
-  t.mock.method(globalThis, "fetch", async (url, options) => {
-    assert.equal(url.host, "supabase.test");
-    if (url.pathname === "/auth/v1/verify") {
-      assert.deepEqual(JSON.parse(options.body), { token_hash: "test-code", type: "email" });
-      return Response.json(tokens);
-    }
-    if (url.pathname === "/auth/v1/token") {
-      assert.equal(url.searchParams.get("grant_type"), "refresh_token");
-      assert.equal(JSON.parse(options.body).refresh_token, "old-refresh");
-      return Response.json(tokens);
-    }
-    assert.equal(options.headers.Authorization, "Bearer new-access");
-    if (url.pathname === "/rest/v1/ledgers") return Response.json([]);
-    assert.equal(url.pathname, "/auth/v1/logout");
-    assert.equal(url.searchParams.get("scope"), "local");
-    loggedOut = true;
-    return new Response(null, { status: 204 });
-  });
-  const invalid = await request("/api/auth/confirm?type=email");
-  assert.equal(invalid.headers.get("Location"), "/login?confirmation=invalid");
-  assert.equal(invalid.headers.has("Set-Cookie"), false);
-  const verified = await request("/api/auth/confirm?type=email&token_hash=test-code");
-  assert.equal(verified.headers.get("Location"), "/");
-  const refreshed = await request("/api/ledger", { headers: { Cookie: "__Host-duitledger-refresh=old-refresh" } });
-  assert.equal((await refreshed.json()).accountId, alice);
-  for (const response of [verified, refreshed]) {
-    const cookies = response.headers.getSetCookie();
-    assert.equal(cookies.length, 2);
-    assert.match(cookies[0], /access=new-access.*Secure; HttpOnly; SameSite=Lax/);
-    assert.match(cookies[1], /refresh=new-refresh.*Secure; HttpOnly; SameSite=Lax/);
+test("retired endpoints do not accept passwords, tokens or legacy cookies", async t=>{
+  t.mock.method(globalThis,"fetch",()=>assert.fail("Unexpected network call"));
+  for(const route of ["signup","login","logout","confirm"]){
+    const response=await worker.fetch(new Request(site+"/api/auth/"+route,{method:"POST"}),{});
+    assert.equal(response.status,410);
+    assert.equal(response.headers.get("Cache-Control"),"private, no-store");
   }
-  const logout = await request("/api/auth/logout", {
-    method: "POST", headers: { Origin: site, Cookie: "__Host-duitledger-access=new-access" }
-  });
-  assert.equal(loggedOut, true);
-  assert.equal(logout.headers.getSetCookie().filter(cookie => cookie.includes("Max-Age=0")).length, 2);
+  const res=await worker.fetch(new Request(site+"/api/ledger",{headers:{Cookie:"__Host-duitledger-access=old; __Host-duitledger-refresh=old"}}),{});
+  assert.equal(res.status,401);
+  assert.equal(res.headers.getSetCookie().filter(c=>c.includes("Max-Age=0")).length,2);
+  assert.equal(globalThis.fetch.mock.callCount(),0);
 });
 
-test("production login uses the public client key only on the configured origin", async t => {
+test("production token verification uses the public client key only on the configured origin", async t => {
   const env = {
     DUITLEDGER_ORIGIN: site, SUPABASE_URL: "https://supabase.test",
     SUPABASE_PUBLIC_CLIENT_KEY: "sb_publishable_test"
@@ -193,10 +150,7 @@ test("production login uses the public client key only on the configured origin"
     assert.equal(options.headers.apikey, env.SUPABASE_PUBLIC_CLIENT_KEY);
     return Response.json({ error_code: "invalid_credentials" }, { status: 400 });
   });
-  const login = origin => worker.fetch(new Request(origin + "/api/auth/login", {
-    method: "POST", headers: { Origin: origin, "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "user@example.test", password: "test-password" })
-  }), env);
+  const login=origin=>worker.fetch(new Request(origin+"/api/ledger",{headers:{Authorization:"Bearer test"}}),env);
   assert.equal((await login(site)).status, 401);
   assert.equal((await login("https://preview.test")).status, 503);
   assert.equal(calls, 1);
@@ -210,7 +164,7 @@ test("new account has no transactions, rules, or import history without Telegram
     return Response.json([]);
   });
   const request = path => worker.fetch(new Request(site + path, {
-    headers: { Cookie: "__Host-duitledger-access=test", "X-DuitLedger-Account": alice }
+    headers: { Authorization:"Bearer test", "X-DuitLedger-Account": alice }
   }), env);
   const { revision, data } = await (await request("/api/ledger")).json();
   assert.deepEqual(data, empty);
@@ -218,18 +172,15 @@ test("new account has no transactions, rules, or import history without Telegram
   assert.equal((await (await request("/api/telegram/status")).json()).unavailable, true);
 });
 
-test("signup refuses redirects without forwarding credentials", async t => {
+test("session validation refuses redirects without forwarding credentials", async t => {
   const env = { SUPABASE_URL: "https://supabase.test", SUPABASE_PUBLISHABLE_KEY: "test-public" };
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, init) => {
     calls.push([url.href, init.redirect]);
     return Response.redirect("https://other.test/", 307);
   });
-  const response = await worker.fetch(new Request(site + "/api/auth/signup", {
-    method: "POST", headers: { Origin: site, "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "user@example.test", password: "test-password" })
-  }), env);
-  assert.deepEqual(calls, [["https://supabase.test/auth/v1/signup", "manual"]]);
+  const response=await worker.fetch(new Request(site+"/api/ledger",{headers:{Authorization:"Bearer test"}}),env);
+  assert.deepEqual(calls,[["https://supabase.test/auth/v1/user","manual"]]);
   assert.equal(response.ok, false);
   assert.equal(response.headers.has("Set-Cookie"), false);
 });
@@ -242,7 +193,10 @@ test("the account pages identify the active Cloudflare deployment", async () => 
   for (const route of ["/login", "/signup"]) {
     const response = await worker.fetch(new Request(site + route), env);
     assert.equal(response.headers.get("X-DuitLedger-Version"), "version-id");
-    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+    assert.match(response.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
+    assert.equal(response.headers.get("Referrer-Policy"), "no-referrer");
+    assert.equal(response.headers.get("Strict-Transport-Security"), "max-age=31536000");
   }
 });
 
@@ -260,4 +214,19 @@ test("the Worker verifies SDK tokens and rejects invalid bearer credentials even
   assert.equal((await status("invalid")).status, 401);
   assert.equal((await status("sdk-token", bob)).status, 412);
   assert.equal((await status("sdk-token")).status, 200);
+});
+
+test("Telegram request limits use the verified account before document access", async t=>{
+  t.mock.method(globalThis,"fetch",async url=>{
+    assert.equal(url.pathname,"/auth/v1/user");
+    return Response.json({id:alice});
+  });
+  const env={SUPABASE_URL:"https://supabase.test",SUPABASE_PUBLISHABLE_KEY:"test-public",
+    TELEGRAM_LIMIT:{limit:async ({key})=>{assert.equal(key,alice);return {success:false}}}};
+  const response=await worker.fetch(new Request(site+"/api/telegram/status",{
+    headers:{Authorization:"Bearer test","X-DuitLedger-Account":alice}
+  }),env);
+  assert.equal(response.status,429);
+  assert.equal(response.headers.get("Retry-After"),"60");
+  assert.equal(globalThis.fetch.mock.callCount(),1);
 });

@@ -11,7 +11,7 @@ const Statements = (() => {
   const pdfHeader = ["Date", "Description", "Amount", "Type", "Currency"];
   const token = /^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}(?:[-/.](?:\d{4}|\d{2}))?|\d{1,2}[\s-]+[a-z]{3,9}(?:[\s,-]+(?:\d{4}|\d{2}(?![\s-]+(?:jan|feb|mar|apr|may|mei|jun|jul|aug|ogo|sep|oct|okt|nov|dec|dis)[a-z]*\b)))?)(?=[\s,]|$)/i;
   const amountPattern = /(?<![\w.,])(?:MYR|RM)?\s*[(-]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?:\s*[)\-])?(?:\s*(?:CR|DR)\b)?(?![\d.,])/gi;
-  let spreadsheetLibrary;
+
 
   function readText(bytes) {
     if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
@@ -43,27 +43,29 @@ const Statements = (() => {
       (table.columns.category >= 0 || table.columns.type >= 0) ? "spendee" : identified.kind;
   }
 
-  function loadSpreadsheet() {
-    if (window.XLSX) return Promise.resolve(window.XLSX);
-    if (!spreadsheetLibrary) {
-      spreadsheetLibrary = new Promise((resolve, reject) => {
-        const script = document.createElement("script");
-        script.src = "/spreadsheet/xlsx.full.min.js";
-        script.onload = () => resolve(window.XLSX);
-        script.onerror = () => {
-          spreadsheetLibrary = null;
-          reject(new Error("The spreadsheet reader could not load. Save the file as CSV and try again."));
-        };
-        document.head.append(script);
-      });
-    }
-    return spreadsheetLibrary;
+  function readWorkbook(bytes) {
+    return new Promise((resolve,reject)=>{
+      const worker=new Worker("/spreadsheet/read-worker.js");
+      const timer=setTimeout(()=>finish(null),15000);
+      function finish(sheets){
+        worker.terminate();
+        clearTimeout(timer);
+        if(Array.isArray(sheets)) resolve(sheets);
+        else reject(new Error("This workbook could not be read within the file limits. Try a shorter CSV export."));
+      }
+      worker.onerror=()=>finish(null);
+      worker.onmessage=event=>finish(event.data);
+      worker.postMessage(bytes,[bytes.buffer]);
+    });
   }
 
   async function read(file, askPassword) {
     if (file.size > 20 * 1024 * 1024) throw new Error("This file is larger than 20 MB. Try exporting a shorter period.");
     const bytes = new Uint8Array(await file.arrayBuffer());
+    if(bytes.byteLength > 20 * 1024 * 1024) throw new Error("This file is larger than 20 MB.");
     const magic = Array.from(bytes.slice(0, 4)).join(",");
+    if ((file.telegramId || /\.pdf$/i.test(file.name)) && (magic !== "37,80,68,70" || bytes[4] !== 45))
+      throw new Error("This document does not match the expected PDF format.");
     if (magic === "37,80,68,70") {
       // Use an absolute URL so Vite serves this vendored module unchanged in dev.
       const pdfPath = new URL("/pdf/pdf.min.mjs", document.baseURI).href;
@@ -84,9 +86,12 @@ const Statements = (() => {
         const doc = await task.promise;
         if (doc.numPages > 80) throw new Error("This PDF has more than 80 pages. Export a shorter statement.");
         const lines = [];
+        let textItems = 0;
         for (let index = 1; index <= doc.numPages; index++) {
           const page = await doc.getPage(index);
           const content = await page.getTextContent();
+          textItems += content.items.length;
+          if (textItems > 200000 || content.items.length>30000) throw new Error("This statement contains too much text. Choose a shorter export.");
           lines.push(...positionText(content.items));
           page.cleanup();
         }
@@ -105,16 +110,7 @@ const Statements = (() => {
     let format = "CSV";
     const recognizedWorkbook = magic === "80,75,3,4" || magic === "208,207,17,224";
     if (recognizedWorkbook) {
-      const sheetjs = await loadSpreadsheet();
-      const workbook = sheetjs.read(bytes, { type: "array", cellDates: true });
-      const sheets = workbook.SheetNames.map(name => {
-        const rows = sheetjs.utils.sheet_to_json(workbook.Sheets[name], { header: 1, raw: true, defval: "", blankrows: false });
-        const csv = rows.map(row => row.map(cell => {
-          const value = cell instanceof Date
-            ? cell.getFullYear() + "-" + String(cell.getMonth() + 1).padStart(2, "0") + "-" + String(cell.getDate()).padStart(2, "0")
-            : String(cell ?? "");
-          return '"' + value.replaceAll('"', '""') + '"';
-        }).join(",")).join("\n");
+      const sheets = (await readWorkbook(bytes)).map(csv=>{
         try { return ledger.readTable(csv); } catch { return null; }
       }).filter(Boolean);
       table = sheets.find(sheet => sheet.columns.date >= 0 && ["amount", "debit", "credit"].some(field => sheet.columns[field] >= 0)) || sheets[0];

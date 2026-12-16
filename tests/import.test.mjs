@@ -29,3 +29,31 @@ test("CSV imports apply merchant rules, skip non-MYR rows and avoid duplicates",
     1,
   );
 });
+
+import { checkedPdf } from "../worker/telegram-cloud.mjs";
+test("Telegram downloads enforce file type and actual size without trusting metadata", async () => {
+  await assert.rejects(checkedPdf(new Response("wrong format")), {
+    status: 422,
+  });
+  const chunk = new Uint8Array(1024 * 1024);
+  let count = 0;
+  const stream = new ReadableStream({
+    pull(controller) {
+      if (count++ < 21) controller.enqueue(chunk);
+      else controller.close();
+    },
+  });
+  await assert.rejects(checkedPdf(new Response(stream)), { status: 413 });
+  const file = await checkedPdf(new Response("%PDF-test"));
+  assert.equal(await file.text(), "%PDF-test");
+});
+test("reject mislabeled PDF and large tables before review", async () => {
+  await assert.rejects(
+    Statements.read(new File(["Date,Merchant,Amount"], "Bank.pdf")),
+    /PDF format/,
+  );
+  assert.throws(
+    () => Ledger.readTable("Date,Merchant,Amount\n" + ",".repeat(150)),
+    /limits/,
+  );
+});

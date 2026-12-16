@@ -13,6 +13,7 @@
     "dev:worker": "wrangler dev --port 8787"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "5.2.0",
