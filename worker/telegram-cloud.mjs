@@ -95,7 +95,7 @@ async function view(env, connection) {
     "&select=id,file_name,file_size,received_at&order=received_at.desc&limit=100") : [];
   const canPair = connection.webhook_ready && !paired && Date.parse(connection.pairing_expires_at) > Date.now();
   return {
-    connected: true, paired, ready: connection.webhook_ready, bot: connection.bot_username,
+    connected: true, connectionId: connection.id, paired, ready: connection.webhook_ready, bot: connection.bot_username,
     pairingLink: canPair ? "https://t.me/" + connection.bot_username + "?start=" +
       await pairingCode(env, connection.id, connection.pairing_expires_at) : null,
     files: files.map(row => ({ id: row.id, ticket: row.id, name: row.file_name,
@@ -177,6 +177,30 @@ export async function telegramRoute(request, env, user, action) {
     });
     return json(await subscribe(request, env, created, token));
   }
+  if (action === "disconnect") {
+    if (!connection) return json(await view(env, null));
+    const target = await body(request);
+    if (target?.connectionId !== connection.id) {
+      throw new HttpError("The bot connection changed. Refresh Imports and check the bot before disconnecting.", 409);
+    }
+    // A revoked bot token or rotated encryption key must not lock the account.
+    let cleanupPending = false;
+    try {
+      const token = await unseal(env, connection);
+      const webhook = await tg(token, "getWebhookInfo");
+      if (webhook?.url === callback(request, connection.id)) {
+        await tg(token, "deleteWebhook");
+      }
+    } catch {
+      cleanupPending = true;
+    }
+    await db(env, "telegram_connections", "?" + by("id", connection.id) + "&" + by("user_id", user.id), {
+      method: "DELETE"
+    });
+    const current = await lookup(env, "user_id", user.id);
+    if (current?.id === connection.id) throw new HttpError("The bot is still connected. Try disconnecting again.", 503);
+    return json({ ...await view(env, current), cleanupPending });
+  }
   if (!connection) throw new HttpError("Connect a Telegram bot first.", 409);
   if (action === "retry") return json(await subscribe(request, env, connection, await unseal(env, connection)));
   if (action === "renew") {
@@ -186,13 +210,6 @@ export async function telegramRoute(request, env, user, action) {
       method: "PATCH", data: { pairing_expires_at: expires, pairing_hash: await hash(await pairingCode(env, connection.id, expires)) }
     });
     return json(await view(env, await lookup(env, "id", connection.id)));
-  }
-  if (action === "disconnect") {
-    const token = await unseal(env, connection);
-    const webhook = await tg(token, "getWebhookInfo");
-    if (webhook?.url === callback(request, connection.id)) await tg(token, "deleteWebhook");
-    await db(env, "telegram_connections", "?" + by("id", connection.id), { method: "DELETE" });
-    return json(await view(env, null));
   }
   if (action === "file") {
     const { ticket } = await body(request);

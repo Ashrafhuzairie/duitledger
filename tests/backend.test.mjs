@@ -13,6 +13,8 @@ test("SDK session, private ledger, and paired Telegram delivery", async t => {
   let connection;
   let telegramURL;
   let webhookSecret;
+  let revoked = false;
+  let denyDelete = false;
 
   const ledgers = new Map();
   const documents = [];
@@ -26,6 +28,12 @@ test("SDK session, private ledger, and paired Telegram delivery", async t => {
     const data = options.body ? JSON.parse(options.body) : null;
     if (url.host === "api.telegram.org") {
       const method = url.pathname.split("/").pop();
+      if (revoked) return Response.json({ok:false}, {status:401});
+      if (method === "deleteWebhook") {
+        telegramURL = "";
+        return Response.json({ok:true, result:true});
+      }
+      if (method === "getMe" && !url.pathname.includes(botToken)) return Response.json({ok:true, result:{id:987654321, is_bot:true, username:"ReplacementBot"}});
       if (method === "getMe") return Response.json({ ok: true, result: { id: 123456789, is_bot: true, username: "DuitLedgerTestBot" } });
       if (method === "getWebhookInfo") return Response.json({ ok: true, result: { url: telegramURL || "" } });
       if (method === "setWebhook") {
@@ -59,6 +67,15 @@ test("SDK session, private ledger, and paired Telegram delivery", async t => {
       if (options.method === "POST") {
         connection = { ...data, telegram_user_id: null, webhook_ready: false };
         return Response.json([connection]);
+      }
+      if (options.method === "DELETE") {
+        assert.equal(url.searchParams.get("user_id"), "eq." + alice);
+        assert.equal(url.searchParams.get("id"), "eq." + connection.id);
+        if (!denyDelete) {
+          connection = undefined;
+          documents.length = 0;
+        }
+        return new Response(null, {status:204});
       }
       if (options.method === "PATCH") return Response.json([Object.assign(connection, data)]);
       const visible = connection && (url.searchParams.get("id") === "eq." + connection.id ||
@@ -124,6 +141,34 @@ test("SDK session, private ledger, and paired Telegram delivery", async t => {
   const file = { method: "POST", data: { ticket: documents[0].id } };
   assert.equal((await request("/api/telegram/file", { ...file, auth: bob })).status, 409);
   assert.equal(await (await request("/api/telegram/file", { ...file, auth: alice })).text(), "%PDF-mock");
+  const disconnect = connectionId => request("/api/telegram/disconnect", {method:"POST", auth:alice, data:{connectionId}});
+  const connect = token => request("/api/telegram/connect", {method:"POST", auth:alice, data:{token}});
+  assert.equal((await disconnect("wrong-id")).status,409);
+  assert.ok(telegramURL);
+  denyDelete = true;
+  assert.equal((await disconnect(bot.connectionId)).status,503);
+  assert.equal(telegramURL,"");
+  denyDelete = false;
+  assert.equal((await (await disconnect(bot.connectionId)).json()).connected,false);
+  assert.equal(documents.length,0);
+  assert.equal((await hook({message})).status,404);
+  assert.equal((await (await disconnect(bot.connectionId)).json()).connected,false);
+  const pending = await (await connect(botToken)).json();
+  revoked = true;
+  const detached = await (await disconnect(pending.connectionId)).json();
+  assert.equal(detached.cleanupPending,true);
+  assert.equal(detached.connected,false);
+  revoked = false;
+  telegramURL = ""; // Different bot with its own webhook configuration.
+  const replacement = await (await connect("987654321:" + "fake".repeat(8))).json();
+  assert.equal(replacement.bot,"ReplacementBot");
+  assert.equal(replacement.ready,true);
+  assert.equal((await disconnect(pending.connectionId)).status,409);
+  assert.equal(connection.id,replacement.connectionId);
+  assert.equal((await (await request("/api/ledger", {auth:alice})).json()).data.started,true);
+  env.TELEGRAM_ENCRYPTION_KEY = "cd".repeat(32);
+  assert.equal((await (await disconnect(replacement.connectionId)).json()).cleanupPending,true);
+  assert.equal(connection,undefined);
 });
 
 test("retired endpoints do not accept passwords, tokens or legacy cookies", async t=>{

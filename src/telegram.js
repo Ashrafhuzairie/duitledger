@@ -16,6 +16,7 @@ export function mountInbox(root, imported, onReview) {
         })[char],
     );
   let active;
+  const listeners = new AbortController();
 
   async function request(route, body) {
     const response = await accountFetch(
@@ -44,7 +45,17 @@ export function mountInbox(root, imported, onReview) {
       ? '<p class="telegram-feedback" role="status">' + esc(message) + "</p>"
       : "";
     let body;
-    if (!state) {
+    if (view.confirmDisconnect && state?.connected) {
+      body =
+        '<p class="form-hint">Disconnect <strong>@' +
+        esc(state.bot) +
+        "</strong>? This removes queued PDFs from this inbox. Imported transactions stay in your ledger. You can then connect another bot.</p>" +
+        '<div class="telegram-actions"><button class="button button-primary" type="button" data-telegram="confirm"' +
+        (working ? " disabled>Disconnecting…" : ">Confirm disconnect") +
+        '</button><button class="button button-outline" type="button" data-telegram="cancel"' +
+        (working ? " disabled" : "") +
+        ">Cancel</button></div>";
+    } else if (!state) {
       body = working
         ? '<p class="form-hint" role="status">Checking your Telegram connection…</p>'
         : '<button type="button" class="button button-outline" data-telegram="status">Try again</button>';
@@ -141,7 +152,7 @@ export function mountInbox(root, imported, onReview) {
     }
     root.innerHTML =
       '<div class="panel-heading"><h2 id="telegram-inbox-title">Telegram Inbox</h2>' +
-      (state?.connected
+      (state?.connected && !view.confirmDisconnect
         ? '<button class="button button-text" type="button" data-telegram="disconnect"' +
           (working ? " disabled" : "") +
           ">Disconnect</button>"
@@ -191,53 +202,90 @@ export function mountInbox(root, imported, onReview) {
     const check = () =>
       change(view, () => refresh(view, !!view.state?.unavailable));
 
-    root.addEventListener("submit", (event) => {
-      if (!event.target.matches(".telegram-connection")) return;
-      event.preventDefault();
-      const tokenInput = event.target.elements["bot-token"];
-      const token = tokenInput.value.trim();
-      tokenInput.value = "";
-      change(view, async () => {
-        try {
-          view.state = await request("connect", { token });
-        } catch (error) {
-          await refresh(view).catch(() => {});
-          throw error;
-        }
-      });
-    });
+    root.addEventListener(
+      "submit",
+      (event) => {
+        if (!event.target.matches(".telegram-connection")) return;
+        event.preventDefault();
+        const tokenInput = event.target.elements["bot-token"];
+        const token = tokenInput.value.trim();
+        tokenInput.value = "";
+        change(view, async () => {
+          try {
+            view.state = await request("connect", { token });
+          } catch (error) {
+            await refresh(view).catch(() => {});
+            throw error;
+          }
+        });
+      },
+      { signal: listeners.signal },
+    );
 
-    root.addEventListener("click", (event) => {
-      const action = event.target.closest("[data-telegram]")?.dataset.telegram;
-      if (action === "status") check();
-      if (action === "sync") change(view, () => refresh(view, true));
-      if (action === "retry" || action === "renew")
-        change(view, async () => {
-          view.state = await request(action, {});
-        });
-      if (action === "disconnect")
-        change(view, async () => {
-          view.state = await request("disconnect", {});
-        });
-      if (action === "review" && view.state?.paired) {
-        const files = pendingFiles(view).slice(0, 20);
-        if (files.length)
-          onReview(
-            files.map((file) => ({
-              name: file.name,
-              size: file.size || 0,
-              telegramId: file.id,
-              arrayBuffer: () => request("file", { ticket: file.ticket }),
-            })),
-          );
-      }
-    });
+    root.addEventListener(
+      "click",
+      (event) => {
+        const action =
+          event.target.closest("[data-telegram]")?.dataset.telegram;
+        if (action === "status") check();
+        if (action === "sync") change(view, () => refresh(view, true));
+        if (action === "retry" || action === "renew")
+          change(view, async () => {
+            view.state = await request(action, {});
+          });
+        if (action === "disconnect" || action === "cancel") {
+          view.confirmDisconnect = action === "disconnect";
+          view.message = "";
+          render(view);
+          root
+            .querySelector(
+              view.confirmDisconnect
+                ? '[data-telegram="cancel"]'
+                : '[data-telegram="disconnect"]',
+            )
+            ?.focus();
+        }
+        if (action === "confirm" && view.confirmDisconnect)
+          change(view, async () => {
+            try {
+              view.state = await request("disconnect", {
+                connectionId: view.state.connectionId,
+              });
+              if (view.state.connected)
+                view.message = "A different bot is now connected.";
+              else
+                view.message = view.state.cleanupPending
+                  ? "Disconnected from DuitLedger. Telegram could not confirm webhook removal. Stop sending files to the old bot. You can connect a new bot."
+                  : "Bot disconnected. You can now connect a new bot.";
+            } catch (error) {
+              await refresh(view).catch(() => {});
+              throw error;
+            } finally {
+              view.confirmDisconnect = false;
+            }
+          });
+        if (action === "review" && view.state?.paired) {
+          const files = pendingFiles(view).slice(0, 20);
+          if (files.length)
+            onReview(
+              files.map((file) => ({
+                name: file.name,
+                size: file.size || 0,
+                telegramId: file.id,
+                arrayBuffer: () => request("file", { ticket: file.ticket }),
+              })),
+            );
+        }
+      },
+      { signal: listeners.signal },
+    );
 
     check();
   }
 
   mount(root, imported, onReview);
   return () => {
+    listeners.abort();
     active = null;
   };
 }
