@@ -236,7 +236,11 @@ export function mountImport(root, state, saveState, onComplete, files) {
   }
 
   function importReady(item) {
-    if (!item.table || (item.pdf?.needsMonth && !item.month)) return false;
+    if (
+      !item.table ||
+      ((item.pdf?.needsMonth || item.order === "statement") && !item.month)
+    )
+      return false;
     return (
       item.columns.date >= 0 &&
       ["amount", "debit", "credit"].some((field) => item.columns[field] >= 0)
@@ -281,11 +285,15 @@ export function mountImport(root, state, saveState, onComplete, files) {
         '" value="' +
         escape(importDraft.account) +
         '"></label></div>';
-      if (pdf?.needsMonth) {
+      if (pdf?.shortYears) {
+        fields +=
+          '<label class="form-field">Short dates<select class="select-field" id="import-date-order"><option value="dmy">Day first (DD/MM/YY)</option><option value="ymd">Year first (YY/MM/DD)</option><option value="statement">Use statement month to infer the year</option></select></label>';
+      }
+      if (pdf?.needsMonth || pdf?.shortYears) {
         fields +=
           '<label class="form-field">Statement month<input class="field-input" id="statement-month" type="month" value="' +
           escape(importDraft.month) +
-          '"><span class="form-hint">Some dates in this PDF omit the year.</span></label>';
+          '"><span class="form-hint">Used for dates without a year and when you choose to infer the year.</span></label>';
       }
       if (!pdf) {
         fields +=
@@ -303,7 +311,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
           mappingField("credit", "Credit") +
           "</div>" +
           '<label class="form-field">Date format<select class="select-field" id="import-date-order"><option value="dmy">DD/MM/YYYY</option>' +
-          '<option value="mdy">MM/DD/YYYY</option></select></label></div></details>';
+          '<option value="mdy">MM/DD/YYYY</option><option value="ymd">YY/MM/DD</option></select></label></div></details>';
       }
       fields +=
         '<label class="form-field" id="sign-field">Amounts without a debit or credit label<select class="select-field" id="import-sign">' +
@@ -371,7 +379,12 @@ export function mountImport(root, state, saveState, onComplete, files) {
       }
     }
     const matched = Ledger.matchWalletFunding(entries, state.entries);
-    return { entries: matched, imports };
+    const years = [
+      ...new Set(matched.map((entry) => entry.date.slice(0, 4))),
+    ].sort();
+    const now = Number(Ledger.localToday().slice(0, 4));
+    const unusual = years.filter((year) => +year < now - 10 || +year > now);
+    return { entries: matched, imports, years, unusual };
   }
 
   function showImportResult() {
@@ -408,6 +421,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
       plural(total, "transaction") +
       " ready</strong><span>" +
       [
+        batch.years.length ? "Years " + batch.years.join(", ") : "",
         income ? money(income) + " income" : "",
         transfers ? plural(transfers, "transfer") : "",
         uncategorized ? plural(uncategorized, "uncategorised purchase") : "",
@@ -416,15 +430,24 @@ export function mountImport(root, state, saveState, onComplete, files) {
         .filter(Boolean)
         .join(" · ") +
       "</span>";
-    confirm.disabled = !total;
+    if (batch.unusual.length) {
+      $("#import-batch-summary").insertAdjacentHTML(
+        "beforeend",
+        '<label class="check-field"><input type="checkbox" id="check-years">I checked the unusual years (' +
+          batch.unusual.join(", ") +
+          ") against my statements.</label>",
+      );
+    }
+    confirm.disabled = !total || !!batch.unusual.length;
     confirm.textContent = total
       ? "Import " + plural(total, "transaction")
       : "Import";
     if (!current) {
       const missing =
         importDraft.error ||
-        (importDraft.pdf?.needsMonth && !importDraft.month
-          ? "Choose the statement month for dates printed without a year."
+        ((importDraft.pdf?.needsMonth || importDraft.order === "statement") &&
+        !importDraft.month
+          ? "Choose the statement month to infer transaction years."
           : "Select the date column and an amount, debit or credit column.");
       result.innerHTML = '<p class="error-text">' + escape(missing) + "</p>";
       return;
@@ -466,6 +489,8 @@ export function mountImport(root, state, saveState, onComplete, files) {
               (entry) =>
                 "<tr><td>" +
                 formatDate(entry.date) +
+                " " +
+                entry.date.slice(0, 4) +
                 "</td><td>" +
                 escape(entry.merchant) +
                 '</td><td><span class="preview-category">' +
@@ -501,7 +526,8 @@ export function mountImport(root, state, saveState, onComplete, files) {
     $("#import-body").inert = true;
     try {
       if (!dialog.open) return;
-      const { entries, imports } = calculateBatch();
+      const { entries, imports, unusual } = calculateBatch();
+      if (unusual.length && !$("#check-years")?.checked) return;
       if (!entries.length) {
         showImportResult();
         return;
@@ -571,6 +597,8 @@ export function mountImport(root, state, saveState, onComplete, files) {
 
   root.addEventListener("change", (event) => {
     const target = event.target;
+    if (target.id === "check-years")
+      $("#confirm-import").disabled = !target.checked;
     if (target.id === "import-file") selectFiles(target.files);
     if (target.id === "review-file") {
       importDraft = importBatch[Number(target.value)];
@@ -582,16 +610,15 @@ export function mountImport(root, state, saveState, onComplete, files) {
       $("#import-sign").value = defaultSign(importDraft);
       showImportResult();
     }
-    if (target.id === "statement-month") {
-      importDraft.month = target.value;
-      importDraft.table = Statements.pdfTable(
-        importDraft.pdf,
-        importDraft.month,
-      );
-      showImportResult();
-    }
-    if (target.id === "import-date-order") {
-      importDraft.order = target.value;
+    if (target.id === "import-date-order") importDraft.order = target.value;
+    if (target.id === "statement-month" || target.id === "import-date-order") {
+      if (target.id === "statement-month") importDraft.month = target.value;
+      if (importDraft.pdf)
+        importDraft.table = Statements.pdfTable(
+          importDraft.pdf,
+          importDraft.month,
+          importDraft.order,
+        );
       showImportResult();
     }
     if (target.id === "import-sign") {

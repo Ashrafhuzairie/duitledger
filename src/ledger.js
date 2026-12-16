@@ -112,13 +112,15 @@ const Ledger = (() => {
     if (iso) return dateFromParts(+iso[1], +iso[2], +iso[3]);
     const numeric = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})(?:\s|$)/);
     if (numeric) {
+      if (order === "ymd" && numeric[3].length === 2)
+        return dateFromParts(2000 + +numeric[1], +numeric[2], +numeric[3]);
       const year = +numeric[3] + (numeric[3].length === 2 ? 2000 : 0);
       return order === "mdy" ? dateFromParts(year, +numeric[1], +numeric[2]) : dateFromParts(year, +numeric[2], +numeric[1]);
     }
     const named = text.match(/^(\d{1,2})[\s-]+([A-Za-z]+)[\s,-]+(\d{4}|\d{2})(?:\s|$)/);
     if (!named) return null;
     const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-    const malay = { mei: "may", ogo: "aug", okt: "oct", dis: "dec" };
+    const malay = { mac: "mar", mei: "may", ogo: "aug", okt: "oct", dis: "dec" };
     const name = named[2].toLowerCase().slice(0, 3);
     const year = +named[3] + (named[3].length === 2 ? 2000 : 0);
     return dateFromParts(year, months.indexOf(malay[name] || name) + 1, +named[1]);

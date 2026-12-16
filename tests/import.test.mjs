@@ -121,3 +121,50 @@ test("legacy credits, source overrides and negative net cash flow", () => {
   assert.equal(stats.net, -300);
   assert.equal(Ledger.monthStats([], "2026-02", "2026-02-21").net, 0);
 });
+
+function cardDates(...lines) {
+  return Statements.extractPdfRows(
+    [
+      "Statement Date 31 Mac 2026",
+      "Posting Date Transaction Date Description Amount",
+      ...lines,
+    ].map((text) => ({ text, parts: [] })),
+    "card",
+  );
+}
+
+test("Maybank-style adjacent posting and transaction dates stay separate in English and Malay", () => {
+  const pdf = cardDates("04 MAR 03 MAC SHOP 12.50", "03 Mar 02 Mar CAFE 15.00");
+  assert.equal(pdf.statementMonth, "2026-03");
+  assert.deepEqual(
+    Statements.pdfTable(pdf, pdf.statementMonth).rows.map((row) =>
+      row.slice(0, 2),
+    ),
+    [
+      ["2026-03-03", "SHOP"],
+      ["2026-03-02", "CAFE"],
+    ],
+  );
+});
+
+test("short dates stay day-first unless year-first or statement inference is selected", () => {
+  const pdf = cardDates(
+    "26/03/03 SHOP 10.00",
+    "02 MAR 03 SHOP 10.00",
+    "02 MAR 2003 SHOP 20.00",
+    "31/12 SHOP 11.00",
+  );
+  assert.equal(pdf.shortYears, true);
+  const dates = (order) =>
+    Statements.pdfTable(pdf, "2026-01", order).rows.map((row) => row[0]);
+  assert.equal(dates("dmy")[0], "2003-03-26");
+  assert.equal(dates("ymd")[0], "2026-03-03");
+  assert.deepEqual(dates("statement"), [
+    "2026-03-26",
+    "2026-03-02",
+    "2003-03-02",
+    "2025-12-31",
+  ]);
+  assert.equal(Ledger.readDate("26/03/03", "ymd"), "2026-03-03");
+  assert.equal(Ledger.readDate("03/03/2026", "ymd"), "2026-03-03");
+});

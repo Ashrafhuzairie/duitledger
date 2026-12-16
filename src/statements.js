@@ -9,7 +9,7 @@ const Statements = (() => {
     spendee: "Spendee"
   };
   const pdfHeader = ["Date", "Description", "Amount", "Type", "Currency"];
-  const token = /^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}(?:[-/.](?:\d{4}|\d{2}))?|\d{1,2}[\s-]+[a-z]{3,9}(?:[\s,-]+(?:\d{4}|\d{2}(?![\s-]+(?:jan|feb|mar|apr|may|mei|jun|jul|aug|ogo|sep|oct|okt|nov|dec|dis)[a-z]*\b)))?)(?=[\s,]|$)/i;
+  const token = /^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}(?:[-/.](?:\d{4}|\d{2}))?|\d{1,2}[\s-]+[a-z]{3,9}(?:[\s,-]+(?:\d{4}|\d{2}(?![\s-]+(?:jan|feb|mar|mac|apr|may|mei|jun|jul|aug|ogo|sep|oct|okt|nov|dec|dis)[a-z]*\b)))?)(?=[\s,]|$)/i;
   const amountPattern = /(?<![\w.,])(?:MYR|RM)?\s*[(-]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?:\s*[)\-])?(?:\s*(?:CR|DR)\b)?(?![\d.,])/gi;
 
 
@@ -165,19 +165,25 @@ const Statements = (() => {
       const match = text.match(pattern);
       return match ? [{ name, x: positionAt(line, match.index + match[0].length / 2) }] : [];
     }).sort((a, b) => a.x - b.x);
-    return columns.length ? { columns, postingFirst: /\b(?:posting|post) date\b.*\b(?:transaction|trans) date\b/i.test(text) } : null;
+    return columns.length ? { columns, postingFirst: /\b(?:posting|post|posted) date\b.*\b(?:transaction|trans|txn) date\b/i.test(text) } : null;
   }
 
-  function scanDate(value, month) {
-    const full = ledger.readDate(value);
+  const shortYear = /^(\d{1,2}[-/.]\d{1,2}|\d{1,2}[ -]+[a-z]{3,9})[-/., ]+\d{2}$/i;
+  function scanDate(value, month, order) {
+    // A PDF can put a second day or a merchant number after a yearless date.
+    // Only reinterpret short years on request, never an explicit four-digit year.
+    const short = value.match(shortYear);
+    if (short && order === "statement") value = short[1];
+    const full = ledger.readDate(value, order);
     if (full) return full;
     if (!month || !/^\d{4}-\d{2}$/.test(month)) return null;
     const [year, statementMonth] = month.split("-").map(Number);
-    const guessed = ledger.readDate(value + (/^[\d]+[/-]/.test(value) ? "/" : " ") + year);
+    const dated = y => ledger.readDate(value + (/^\d+[-/.]/.test(value) ? "/" : " ") + y);
+    const guessed = dated(year) || dated(year - 1) || dated(year + 1);
     if (!guessed) return null;
     const difference = +guessed.slice(5, 7) - statementMonth;
     const corrected = difference > 6 ? year - 1 : difference < -6 ? year + 1 : year;
-    return (corrected === year ? guessed : corrected + guessed.slice(4));
+    return dated(corrected);
   }
 
   function searchStatementMonth(lines) {
@@ -251,14 +257,15 @@ const Statements = (() => {
       const delta = current.balance - previous.balance;
       if (Math.abs(delta) === ledger.readMoney(current.amount).cents) current.type = delta < 0 ? "Debit" : "Credit";
     }
-    return { rows, statementMonth, unreadable, needsMonth: rows.some(row => !ledger.readDate(row.date)) };
+    const shortYears = rows.some(row => shortYear.test(row.date));
+    return { rows, statementMonth, unreadable, shortYears, needsMonth: rows.some(row => !ledger.readDate(row.date)) };
   }
 
-  function pdfTable(pdf, month) {
+  function pdfTable(pdf, month, order = "dmy") {
     return {
       header: pdfHeader,
       columns: ledger.matchColumns(pdfHeader),
-      rows: pdf.rows.map(row => [scanDate(row.date, month) || "", row.merchant, row.amount, row.type, "MYR"])
+      rows: pdf.rows.map(row => [scanDate(row.date, month, order) || "", row.merchant, row.amount, row.type, "MYR"])
     };
   }
 

@@ -326,7 +326,7 @@ export function Edit({
     const updated: Entry = {
       ...entry,
       originalType: entry.originalType || entry.type,
-      categoryReviewed: true,
+      ...(category !== entry.category && { categoryReviewed: true }),
       type,
       category,
     };
@@ -354,8 +354,22 @@ export function Edit({
       updated.cents = amount.cents;
       if (creating) updated.id = crypto.randomUUID();
     }
+    if (!entry.manual) {
+      updated.date = String(fields.get("date"));
+      if (!Ledger.readDate(updated.date)) {
+        setError("Enter a valid transaction date.");
+        setBusy(false);
+        return;
+      }
+    }
+    const dateOnly = updated.date !== entry.date && category === entry.category;
     const rules = { ...state.rules };
-    if (remember && type === "expense" && Ledger.canRemember(entry.merchant))
+    if (
+      !dateOnly &&
+      remember &&
+      type === "expense" &&
+      Ledger.canRemember(entry.merchant)
+    )
       rules[Ledger.merchantKey(entry.merchant)] = category;
     try {
       await save({
@@ -485,6 +499,19 @@ export function Edit({
                   ))}
                 </datalist>
               </>
+            )}
+            {!entry.manual && (
+              <label className="form-field">
+                Transaction date
+                <input
+                  className="field-input"
+                  type="date"
+                  name="date"
+                  required
+                  disabled={busy}
+                  defaultValue={entry.date}
+                />
+              </label>
             )}
             {!entry.manual && (
               <label className="form-field">
