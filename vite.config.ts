@@ -14,11 +14,16 @@ export default defineConfig(({ mode }) => {
     env.VITE_SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_PUBLIC_CLIENT_KEY;
   if (url.protocol !== "https:" || !key.startsWith("sb_publishable_"))
     throw new Error("Use a Supabase HTTPS URL and publishable key.");
-  const turnstile = env.VITE_TURNSTILE_SITE_KEY?.trim()
-    ? " https://challenges.cloudflare.com"
-    : "";
+  // Use the public DuitLedger widget for production builds of this project only.
+  const siteKey =
+    env.VITE_TURNSTILE_SITE_KEY?.trim() ||
+    (mode === "production" && url.origin === vars.SUPABASE_URL
+      ? "0x4AAAAAAGx1wWZ_Xwr6elvc"
+      : "");
+  const turnstile = siteKey ? " https://challenges.cloudflare.com" : "";
   return {
     define: {
+      "import.meta.env.VITE_TURNSTILE_SITE_KEY": JSON.stringify(siteKey),
       "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(url.origin),
       "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify(key),
     },

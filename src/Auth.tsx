@@ -32,6 +32,7 @@ export default function Auth({ notice }: { notice: string }) {
   }, [visible]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || sent) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
     const credentials = {
@@ -210,7 +211,15 @@ export default function Auth({ notice }: { notice: string }) {
                   )}
                 </div>
               )}
-              {!sent && <Turnstile key={attempt} onToken={setToken} />}
+              {!sent && (
+                <Turnstile
+                  action={
+                    forgot ? "password_reset" : signup ? "signup" : "login"
+                  }
+                  attempt={attempt}
+                  onToken={setToken}
+                />
+              )}
               <p
                 id="auth-message"
                 className={sent ? "form-hint" : "error-text"}

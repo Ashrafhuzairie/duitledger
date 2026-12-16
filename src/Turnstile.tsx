@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 type Widget = {
   render: (target: HTMLElement, options: Record<string, unknown>) => string;
+  reset: (id: string) => void;
   remove: (id: string) => void;
 };
 declare global {
@@ -24,7 +25,26 @@ function load() {
     document.head.append(script);
   }));
 }
-export function Turnstile({ onToken }: { onToken: (token: string) => void }) {
+export function Turnstile({
+  action,
+  attempt,
+  onToken,
+}: {
+  action: "login" | "signup" | "password_reset";
+  attempt: number;
+  onToken: (token: string) => void;
+}) {
+  const active = useRef<{ widget: Widget; id: string } | null>(null);
+  useEffect(() => {
+    const current = active.current;
+    if (current) {
+      try {
+        current.widget.reset(current.id);
+      } catch {
+        fail(true);
+      }
+    }
+  }, [attempt]);
   const ref = useRef<HTMLDivElement>(null);
   const [failed, fail] = useState(false);
   useEffect(() => {
@@ -45,6 +65,8 @@ export function Turnstile({ onToken }: { onToken: (token: string) => void }) {
         if (!ref.current || disposed) return;
         id = widget.render(ref.current, {
           sitekey: siteKey,
+          action,
+          "response-field": false,
           size: "flexible",
           callback: (token: string) => {
             if (!disposed) {
@@ -56,13 +78,15 @@ export function Turnstile({ onToken }: { onToken: (token: string) => void }) {
           "error-callback": error,
           "timeout-callback": reset,
         });
+        active.current = { widget, id };
       })
       .catch(error);
     return () => {
       disposed = true;
+      active.current = null;
       if (id) window.turnstile?.remove(id);
     };
-  }, [onToken]);
+  }, [action, onToken]);
   return siteKey ? (
     <div>
       <div ref={ref} />
