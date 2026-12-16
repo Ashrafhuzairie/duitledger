@@ -195,6 +195,16 @@ const topics = {
         </>,
       ],
       [
+        "How can I check older purchases?",
+        <>
+          Select a month in <b>Transactions</b>. When <b>Review categories</b>{" "}
+          appears, open it to see suggested changes for the current filters.
+          Tick the ones you agree with and select <b>Apply selected</b>. To
+          choose another category, tap the category label in the transaction
+          list.
+        </>,
+      ],
+      [
         "Can DuitLedger remember a category?",
         <>
           When editing an expense, keep <b>Remember this category</b> checked to

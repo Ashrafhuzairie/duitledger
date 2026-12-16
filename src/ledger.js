@@ -150,41 +150,90 @@ const Ledger = (() => {
     return "";
   }
 
-  function classify(merchant) {
+  // Match a service before its parent brand, and the store before its location.
+  // A food name alone does not tell us which meal the user ate.
+  /** @type {Array<[string, RegExp]>} */
+  const merchantPatterns = [
+    ["Lunch", /\b(lunch|makan tengah hari)\b/],
+    ["Dinner", /\b(dinner|supper|makan malam)\b/],
+    ["Transport", /\b(parking|parkir|toll|tol|rfid|paydirect|grab ?car|grab ride|airasia ride|rapid ?kl|ktmb|mrt|lrt|monorail|transit)\b/],
+    ["Groceries", /\b(grab ?mart|panda ?mart|foodpanda shops)\b/],
+    ["Dining", /\b(grab ?food|food ?panda|shopee ?food)\b/],
+    ["Health", /\b(sunway ?multi ?care|multi ?care pharmacy|watsons?|guardian|pharmacy|farmasi|clinic|klinik|hospital|alpro|dental|big pharmacy)\b/],
+    ["Entertainment", /\b(cinema|gsc|tgv|netflix|spotify|steam|disney plus|youtube premium|playstation|golden screen cinemas|mbo cinemas)\b/],
+    ["Bills", /\b(tnb|tenaga nasional|maxis|celcom ?digi|celcom|digi|unifi|utilities|internet|electricity|mobile bill|air selangor|syabas|indah water|iwk|astro|yes 5g|u ?mobile|telekom malaysia|bil air|bil elektrik)\b/],
+    ["Transport", /\b(shell|petronas|caltex|ctx|petrol|fuel|petron|bhp ?petrol|setel)\b/],
+    ["Snacks", /\b(cbtl|coffee|cafe|tea|tealive|starbucks|zus|bakery|bake|boba|snack|dessert|mixue|llaollao|secret recipe|family ?mart|mynews|my news com|chagee|kenangan coffee|baskin robbins)\b/],
+    ["Dining", /\b(rest (?!(?:stop|area|house|day)\b)[a-z]+|restaurant|restoran|kedai makan|kedai makanan|kafe|tom ?yam|tomya|kopitiam|mamak|mcdonalds?|kfc|sushi|pizza|subway|marrybrown|burger|nasi campur|nasi lemak|nasi kandar|steamboat|hot ?pot|warung|medan selera|ayam penyet|ayam goreng|satay|texas chicken|domino s)\b/],
+    ["Shopping", /\b(shopee|lazada|uniqlo|department store|mr d ?i ?y|daiso|courts|decathlon|senheng|ikea|popular bookstore|bookxcess)\b/],
+    ["Groceries", /\b(grocery|groceries|supermarket|jaya grocer|lotus|mydin|aeon big|village grocer|speed ?mart|99 ?speed ?mart|gs ?mart|econsave|giant|ben s independent grocer|mercato|nsk|kedai runcit|pasar raya|pasaraya|pasar basah|billion supermarket|the food merchant|tf value mart)\b/],
+    ["Dining", /\b(food|ayam)\b/],
+    ["Shopping", /\b(shopping|aeon)\b/],
+  ];
+
+  function legacyMerchantKey(merchant) {
     const key = normalize(merchant);
-    if (/\b(lunch|nasi campur|nasi lemak|nasi kandar)\b/.test(key)) return "Lunch";
-    if (/\b(dinner|steamboat|hotpot|supper)\b/.test(key)) return "Dinner";
-    if (/\b(coffee|cafe|tea|tealive|starbucks|zus|bakery|bake|boba|snack|dessert|mixue|llaollao|secret recipe|familymart)\b/.test(key)) return "Snacks";
-    if (/\b(food|restaurant|restoran|kedai makan|grabfood|foodpanda|kopitiam|ayam|mamak|mcdonald|mcdonalds|kfc|sushi|pizza|subway|marrybrown|burger)\b/.test(key)) return "Dining";
-    if (/\b(grocery|groceries|supermarket|jaya grocer|lotus|mydin|aeon big|village grocer|99 speedmart|econsave|giant|ben s independent grocer|mercato|nsk)\b/.test(key)) return "Groceries";
-    if (/\b(shell|petronas|caltex|petrol|grabcar|parking|rapid kl|rapidkl|transit|toll|ktmb|fuel|petron|mrt|lrt|monorail|parkir|rfid|paydirect|airasia ride)\b/.test(key)) return "Transport";
-    if (/\b(shopee|lazada|uniqlo|shopping|department store|mr diy|daiso|courts|decathlon|senheng|ikea|aeon)\b/.test(key)) return "Shopping";
-    if (/\b(tnb|tenaga nasional|maxis|celcomdigi|celcom|digi|unifi|utilities|internet|electricity|mobile bill|air selangor|indah water|astro|yes 5g|u mobile)\b/.test(key)) return "Bills";
-    if (/\b(cinema|gsc|tgv|netflix|spotify|steam|disney plus|youtube premium|playstation)\b/.test(key)) return "Entertainment";
-    if (/\b(watsons|guardian|pharmacy|farmasi|clinic|klinik|hospital|alpro|caring pharmacy|dental)\b/.test(key)) return "Health";
-    return "Other";
+    return key.replace(/^(?:(?:debit card purchase|credit card purchase|duitnow qr|pos purchase|card purchase|visa purchase|qr payment|e wallet payment) +)+/, "") || key;
   }
 
   function merchantKey(merchant) {
-    const key = normalize(merchant);
-    return key.replace(/^(?:(?:debit card purchase|credit card purchase|duitnow qr|pos purchase|card purchase|visa purchase|qr payment|e wallet payment) +)+/, "") || key;
+    // Keep branch names and numbers such as 99 Speedmart. Strip only labelled
+    // transaction IDs and payment rails, never arbitrary numbers in the name.
+    return normalize(merchant)
+      .replace(/^(?:(?:duit ?now qr(?: pay(?:ment)?)?|qr pay(?:ment)?|qrpay|pos purchase|(?:debit card|credit card|card|visa|mastercard) purchase|e ?wallet payment) +)+/, "")
+      .replace(/ (?:ref(?:erence)?|rrn|txn|transaction id|no rujukan)(?: no)? (?=[a-z0-9]*\d)[a-z0-9]{6,}$/, "")
+      .trim();
+  }
+
+  function canRemember(merchant) {
+    const key = merchantKey(merchant);
+    return /\p{L}/u.test(key) &&
+      !/^(?:duit ?now qr(?: pay(?:ment)?)?|qr pay(?:ment)?|unnamed transaction|other|unknown|grab|grabpay|payment|purchase|debit|credit|deposit|transfer|tng|touch n go|e ?wallet|visa|mastercard|jompay|fpx|duit ?now|qr|qrpay|duit ?now transfer|online transfer|bank transfer|fund transfer|interbank giro|ibg|card purchase|salary|gaji|payroll|cash|ref \w+)$/u.test(key);
+  }
+
+  function savedCategory(merchant, rules) {
+    if (!canRemember(merchant)) return;
+    for (const key of [merchantKey(merchant), legacyMerchantKey(merchant), normalize(merchant)]) {
+      const rule = Object.hasOwn(rules, key) && rules[key];
+      if (typeof rule === "string" && rule && !["Income","Transfers"].includes(rule)) return rule;
+    }
+  }
+
+  function suggestion(merchant, rules = {}) {
+    const saved = savedCategory(merchant, rules);
+    if (saved) return { category: saved, saved: true, reason: "Your saved rule" };
+    const key = merchantKey(merchant);
+    for (const [category, pattern] of merchantPatterns) {
+      const match = key.match(pattern);
+      if (match) return { category, reason: "Matched “" + match[0] + "”" };
+    }
+    return { category: "Other", reason: "No merchant match" };
+  }
+
+  function reviewSuggestion(entry, rules) {
+    if (entry.type !== "expense" || entry.categoryReviewed) return null;
+    const match = suggestion(entry.merchant, rules);
+    if (match.category === "Other" || match.category === entry.category) return null;
+    // Never propose replacing a custom or explicit meal label with a broad guess.
+    if (!match.saved && ((!categories.includes(entry.category) && !/^(others?|uncategori[sz]ed|unknown)$/i.test(entry.category)) ||
+       (["Lunch", "Dinner"].includes(entry.category) && match.category === "Dining"))) return null;
+    return match;
   }
 
   function categoryFor(raw, merchant, type, rules) {
     if (type === "transfer") return "Transfers";
     if (type === "income") return "Income";
-    const rule = rules[merchantKey(merchant)] || rules[normalize(merchant)];
-    if (typeof rule === "string" && !["Income", "Transfers"].includes(rule)) return rule;
+    const guess = suggestion(merchant, rules);
+    if (guess.saved) return guess.category;
     const value = String(raw ?? "").trim().slice(0, 60);
     const key = normalize(value);
     if (/^(food drink|food drinks|food and drinks|restaurants|eating out|food|restaurant)$/.test(key)) {
-      const guessed = classify(merchant);
-      return ["Lunch", "Dinner", "Snacks"].includes(guessed) ? guessed : "Dining";
+      return ["Lunch", "Dinner", "Snacks", "Groceries"].includes(guess.category) ? guess.category : "Dining";
     }
-    if (value && !["other", "others", "uncategorized", "uncategorised", "unknown"].includes(key)) {
+    if (value && !["other", "others", "uncategorized", "uncategorised", "unknown", "income", "expense", "expenses", "payment", "purchase", "debit", "qr payment", "duitnow qr"].includes(key)) {
       return categories.find(category => normalize(category) === key) || value;
     }
-    return classify(merchant);
+    return guess.category;
   }
 
   function fingerprint(entry) {
@@ -338,7 +387,7 @@ const Ledger = (() => {
     return number === 1 ? (year - 1) + "-12" : year + "-" + String(number - 1).padStart(2, "0");
   }
 
-  return { categories, incomeSources, incomeSource, normalize, merchantKey, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, monthStats, earlierMonth };
+  return { categories, incomeSources, incomeSource, normalize, merchantKey, canRemember, suggestion, reviewSuggestion, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, monthStats, earlierMonth };
 })();
 
 export default Ledger;

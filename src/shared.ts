@@ -10,6 +10,7 @@ export type Entry = {
   originalType?: string;
   incomeSource?: string;
   manual?: boolean;
+  categoryReviewed?: boolean;
 };
 export type LedgerData = {
   started: boolean;

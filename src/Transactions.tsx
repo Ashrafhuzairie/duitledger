@@ -1,3 +1,4 @@
+import { CategoryReview } from "./CategoryReview";
 import {
   useState,
   useEffect,
@@ -152,6 +153,17 @@ export function Transactions({
             ))}
           </select>
         </div>
+      )}
+      {full && (
+        <CategoryReview
+          entries={list}
+          state={state}
+          save={save}
+          done={(message) => {
+            setFilter("");
+            toast(message);
+          }}
+        />
       )}
       <div id="transaction-list">
         {list.length ? (
@@ -314,6 +326,7 @@ export function Edit({
     const updated: Entry = {
       ...entry,
       originalType: entry.originalType || entry.type,
+      categoryReviewed: true,
       type,
       category,
     };
@@ -342,11 +355,7 @@ export function Edit({
       if (creating) updated.id = crypto.randomUUID();
     }
     const rules = { ...state.rules };
-    if (
-      remember &&
-      type === "expense" &&
-      !["Unnamed transaction", "Other"].includes(entry.merchant)
-    )
+    if (remember && type === "expense" && Ledger.canRemember(entry.merchant))
       rules[Ledger.merchantKey(entry.merchant)] = category;
     try {
       await save({
@@ -507,17 +516,18 @@ export function Edit({
                 </select>
               </label>
             )}
-            {!["Income", "Transfers"].includes(category) && (
-              <label className="check-field">
-                <input
-                  name="remember"
-                  id="remember-category"
-                  type="checkbox"
-                  defaultChecked
-                />
-                Remember this category for future purchases from this merchant
-              </label>
-            )}
+            {!["Income", "Transfers"].includes(category) &&
+              Ledger.canRemember(entry.merchant) && (
+                <label className="check-field">
+                  <input
+                    name="remember"
+                    id="remember-category"
+                    type="checkbox"
+                    defaultChecked
+                  />
+                  Remember this category for future purchases from this merchant
+                </label>
+              )}
             {deleting && (
               <p role="alert">Remove this income from your ledger?</p>
             )}
