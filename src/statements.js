@@ -239,7 +239,7 @@ const Statements = (() => {
       if (selected.parsed.stated) type = selected.parsed.stated === "CR" ? "Credit" : "Debit";
       else if (selected.field === "debit") type = "Debit";
       else if (selected.field === "credit") type = "Credit";
-      else if (/\b(refund|cashback|payment received|salary|credit interest|money received)\b/i.test(merchant)) type = "Credit";
+      else if ((kind === "card" || !selected.parsed.negative) && /\b(refund|cashback|payment received|salary|payroll|gaji|dividen|dividend|credit interest|interest credited|money received)\b/i.test(merchant)) type = "Credit";
       else if (kind === "tng" && /\b(reload|add money|top[ -]?up|tambah nilai)\b/i.test(merchant)) type = "Credit";
       else if (kind === "tng" && /\b(purchase|payment|paid|toll|parking|paydirect)\b/i.test(merchant)) type = "Debit";
       rows.push({ date, merchant, amount: selected.value, type, balance: balance?.parsed?.cents });

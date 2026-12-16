@@ -57,3 +57,67 @@ test("reject mislabeled PDF and large tables before review", async () => {
     /limits/,
   );
 });
+
+test("monthly cash flow includes credits once and excludes transfers and other months", () => {
+  const table = Ledger.readTable(
+    [
+      "Date,Description,Debit,Credit",
+      "02/03/2026,GAJI MAC,,3500.25",
+      "03/03/2026,Cafe,11.15,",
+      "05/03/2026,Dividen ASB,,250",
+      "07/03/2026,Own account transfer,,2500",
+      "07/03/2026,Credit card payment,400,",
+      "08/03/2026,TNG reload,50,",
+      "01/04/2026,Payroll,,4000",
+    ].join("\n"),
+  );
+  const options = {
+    columns: table.columns,
+    order: "dmy",
+    sign: "negative",
+    source: "Maybank",
+    account: "Maybank",
+  };
+  const { entries } = Ledger.importEntries(table, options, [], {});
+  const stats = Ledger.monthStats(entries, "2026-03", "2026-03-31");
+  assert.equal(stats.income, 375025);
+  assert.equal(stats.incomeCount, 2);
+  assert.equal(stats.total, 1115);
+  assert.equal(stats.net, 373910);
+  assert.equal(stats.incomeValues[1], 350025);
+  assert.deepEqual(stats.sources, [
+    ["Salary", 350025],
+    ["Investments", 25000],
+  ]);
+  assert.equal(
+    Ledger.importEntries(table, options, entries, {}).entries.length,
+    0,
+  );
+});
+
+test("legacy credits, source overrides and negative net cash flow", () => {
+  const rows = [
+    { date: "2026-02-01", type: "income", merchant: "Payroll", cents: 500 },
+    {
+      date: "2026-02-03",
+      type: "income",
+      merchant: "Client",
+      cents: 1200,
+      incomeSource: "Freelance",
+    },
+    {
+      date: "2026-02-04",
+      type: "expense",
+      merchant: "Food",
+      category: "Lunch",
+      cents: 2000,
+    },
+  ];
+  const stats = Ledger.monthStats(rows, "2026-02", "2026-02-21");
+  assert.deepEqual(stats.sources, [
+    ["Freelance", 1200],
+    ["Salary", 500],
+  ]);
+  assert.equal(stats.net, -300);
+  assert.equal(Ledger.monthStats([], "2026-02", "2026-02-21").net, 0);
+});

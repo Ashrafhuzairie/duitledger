@@ -8,6 +8,8 @@ export type Entry = {
   account: string;
   type: "expense" | "income" | "transfer";
   originalType?: string;
+  incomeSource?: string;
+  manual?: boolean;
 };
 export type LedgerData = {
   started: boolean;
@@ -124,8 +126,8 @@ export const plural = (
 export const today = Ledger.localToday();
 export const thisMonth = today.slice(0, 7);
 export const pageDetails = {
-  overview: ["Overview", "Monthly spending across your accounts"],
-  transactions: ["Transactions", "Find purchases and update their categories"],
+  overview: ["Overview", "Monthly cash flow across your accounts"],
+  transactions: ["Transactions", "Review income, expenses and transfers"],
   imports: ["Imports", "Bring your statements into one ledger"],
   account: ["Security & Privacy", "Manage your sign-in and protect your ledger"],
 };

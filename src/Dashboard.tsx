@@ -2,7 +2,7 @@ import { ThemePicker, useTheme } from "./Theme";
 import { useState, useEffect, useRef } from "react";
 import { Security } from "./Security";
 import { Overview, Icon } from "./Overview";
-import { Transactions } from "./Transactions";
+import { Transactions, Edit } from "./Transactions";
 import { mountImport } from "./importWizard";
 import { mountInbox } from "./telegram";
 import {
@@ -11,6 +11,7 @@ import {
   type Save,
   pageDetails,
   thisMonth,
+  today,
   months,
   formatDate,
   plural,
@@ -27,6 +28,7 @@ export default function Dashboard({ state, save, email }: Props) {
   const [page, setPage] = useState(currentPage),
     [month, setMonth] = useState(thisMonth),
     { theme } = useTheme();
+  const [adding, setAdding] = useState(false);
   const [files, setFiles] = useState<Statement[]>(),
     [message, toast] = useState("");
   const [title, description] = pageDetails[page];
@@ -48,7 +50,11 @@ export default function Dashboard({ state, save, email }: Props) {
     return () => clearTimeout(timer);
   }, [message]);
   const options = [
-    ...new Set([thisMonth, ...state.entries.map((e) => e.date.slice(0, 7))]),
+    ...new Set([
+      month,
+      thisMonth,
+      ...state.entries.map((e) => e.date.slice(0, 7)),
+    ]),
   ]
     .sort()
     .reverse();
@@ -150,7 +156,7 @@ export default function Dashboard({ state, save, email }: Props) {
                     </i>
                     <select
                       id="month"
-                      aria-label="Spending month"
+                      aria-label="Ledger month"
                       value={month}
                       onChange={(e) => setMonth(e.target.value)}
                     >
@@ -183,7 +189,13 @@ export default function Dashboard({ state, save, email }: Props) {
 
             <div id="page-content">
               {page === "overview" && (
-                <Overview state={state} month={month} theme={theme} />
+                <Overview
+                  key={month}
+                  add={() => setAdding(true)}
+                  state={state}
+                  month={month}
+                  theme={theme}
+                />
               )}
               {monthly && (
                 <Transactions
@@ -191,6 +203,8 @@ export default function Dashboard({ state, save, email }: Props) {
                   state={state}
                   save={save}
                   month={month}
+                  add={() => setAdding(true)}
+                  selectMonth={setMonth}
                   full={page === "transactions"}
                   open={open}
                   toast={toast}
@@ -204,6 +218,27 @@ export default function Dashboard({ state, save, email }: Props) {
           </div>
         </main>
       </div>
+      {adding && (
+        <Edit
+          state={state}
+          save={save}
+          close={() => setAdding(false)}
+          entry={{
+            id: "",
+            category: "Income",
+            type: "income",
+            manual: true,
+            account: "Cash",
+            date: month === thisMonth ? today : month + "-01",
+            merchant: "",
+            cents: 0,
+          }}
+          done={(date) => {
+            setMonth(date.slice(0, 7));
+            toast("Income added.");
+          }}
+        />
+      )}
       {files && (
         <ImportDialog
           files={files}

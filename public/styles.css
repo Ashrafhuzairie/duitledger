@@ -477,3 +477,21 @@ td:first-child{min-width:180px}
 @media(prefers-reduced-transparency:reduce){
  :root[data-theme="dark"]{--glass-chrome:var(--paper);--glass-panel:var(--paper);--glass-edge:var(--line)}
 }
+
+.flow-switch{display:flex;gap:2px;border:1px solid var(--line);border-radius:999px;background:var(--soft);padding:3px}
+.flow-switch button{border:0;border-radius:999px;background:transparent;color:var(--muted);font-size:.78rem;font-weight:600;padding:7px 11px}
+.flow-switch button[aria-pressed=true]{background:var(--paper);box-shadow:0 1px 4px #0002;color:var(--accent-strong)}
+.chart-panel .panel-heading{flex-wrap:wrap}
+.metric .add-income{background:var(--soft);border-radius:12px;font-size:.78rem;min-height:34px}
+.metric{container-type:inline-size}
+.metric .metric-value{font-size:min(12cqw,2.45rem)}
+.metric-primary .metric-value{font-size:min(11cqw,2.93rem)}
+@media(max-width:730px){
+ .metric:has(.add-income) .metric-top{flex-wrap:wrap;gap:4px}
+ .metric .add-income{font-size:.72rem;min-height:30px;padding:0 5px}
+ .metric .metric-icon{height:30px}
+ .metric .metric-value{font-size:min(13cqw,1.71rem)}
+ .metric-primary .metric-value{font-size:min(10cqw,2.62rem)}
+ .filters .select-field{flex:1;min-width:0}
+ .filters .search-field{flex-basis:100%}
+}

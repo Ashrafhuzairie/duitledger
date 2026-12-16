@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useState, useEffect, useRef, type CSSProperties } from "react";
 import Ledger from "./ledger";
 import { setUpChart } from "./chart";
 import {
@@ -44,10 +44,12 @@ function Metric({
   value,
   detail,
   symbol,
+  add,
 }: {
   title: string;
   value: number;
   detail: string;
+  add?: () => void;
   symbol: keyof typeof icons;
 }) {
   return (
@@ -56,19 +58,20 @@ function Metric({
     >
       <div className="metric-top">
         {title}
-        <span className="metric-icon">
-          <Icon name={symbol} />
-        </span>
+        {add ? (
+          <button className="button button-text add-income" onClick={add}>
+            + Add income
+          </button>
+        ) : (
+          <span className="metric-icon">
+            <Icon name={symbol} />
+          </span>
+        )}
       </div>
       <div className="metric-value">
-        {symbol === "receipt" ? (
-          value
-        ) : (
-          <>
-            <span className="currency">RM</span>
-            {moneyNumber.format(value / 100)}
-          </>
-        )}
+        {value < 0 ? "−" : ""}
+        <span className="currency">RM</span>
+        {moneyNumber.format(Math.abs(value) / 100)}
       </div>
       <p className="metric-detail">{detail}</p>
     </article>
@@ -78,25 +81,49 @@ export function Overview({
   state,
   month,
   theme,
+  add,
 }: {
   state: LedgerData;
   month: string;
   theme: string;
+  add: () => void;
 }) {
   const stats = Ledger.monthStats(state.entries, month, today);
+  const [mode, setMode] = useState<"income" | "expense">();
+  const incoming = mode ? mode === "income" : !stats.total && !!stats.income;
+  const total = incoming ? stats.income : stats.total;
+  const values = incoming ? stats.incomeValues : stats.values;
+  const groups = incoming ? stats.sources : stats.categories;
+  const tone = (category: string) =>
+    incoming
+      ? categoryTone(
+          [
+            "income",
+            "transport",
+            "shopping",
+            "entertainment",
+            "bills",
+            "dining",
+            "other",
+          ][Ledger.incomeSources.indexOf(category)] || "other",
+        )
+      : categoryTone(category);
   const canvas = useRef<HTMLCanvasElement>(null),
     tip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (canvas.current && tip.current)
-      return setUpChart(canvas.current, tip.current, stats.values, month);
-  }, [month, theme, state]);
+      return setUpChart(canvas.current, tip.current, values, month);
+  }, [month, theme, state, incoming]);
   const previousMonth = Ledger.earlierMonth(month);
   const previous = state.entries.filter(
     (entry) => entry.type === "expense" && entry.date.startsWith(previousMonth),
   );
   const previousTotal = previous.reduce((sum, entry) => sum + entry.cents, 0);
   let detail = stats.total
-    ? "Expenses in " + months(month, shortMonth)
+    ? plural(stats.spending.length, "purchase") +
+      " · " +
+      money(stats.dailyAverage) +
+      " daily"
     : "No purchases this month";
   if (previousTotal && stats.total && month < thisMonth) {
     const change = Math.round(
@@ -108,54 +135,51 @@ export function Overview({
         months(previousMonth, shortMonth)
       : "About the same as " + months(previousMonth, shortMonth);
   }
-  const categories = stats.categories.slice(0, 5);
-  if (stats.categories.length > 5) {
+  const categories = groups.slice(0, 5);
+  if (groups.length > 5) {
     categories.push([
       "Remaining",
-      stats.categories.slice(5).reduce((sum, entry) => sum + entry[1], 0),
+      groups.slice(5).reduce((sum, entry) => sum + entry[1], 0),
     ]);
   }
   let angle = 0;
   const stops = categories.map(([category, cents]) => {
     const start = angle;
-    angle += (cents / stats.total) * 360;
-    return (
-      categoryTone(category) +
-      " " +
-      start +
-      "deg " +
-      Math.min(360, angle) +
-      "deg"
-    );
+    angle += (cents / total) * 360;
+    return tone(category) + " " + start + "deg " + Math.min(360, angle) + "deg";
   });
   return (
     <>
       <section className="metrics" aria-label="Monthly totals">
         <Metric
-          title="Total spent"
-          value={stats.total}
-          detail={detail}
+          title="Net cash flow"
+          value={stats.net}
+          detail={
+            stats.net < 0
+              ? "Expenses exceed income"
+              : stats.income
+                ? Math.round((stats.net / stats.income) * 100) +
+                  "% of income left"
+                : "Income minus expenses"
+          }
           symbol="banknote"
         />
         <Metric
-          title="Purchases"
-          value={stats.spending.length}
+          title="Income"
+          value={stats.income}
           detail={
-            stats.merchants
-              ? "Across " + plural(stats.merchants, "merchant")
-              : "No transactions yet"
+            stats.incomeCount
+              ? plural(stats.incomeCount, "payment") + " received"
+              : "No income recorded"
           }
-          symbol="receipt"
+          symbol="bank"
+          add={add}
         />
         <Metric
-          title="Daily average"
-          value={stats.dailyAverage}
-          detail={
-            stats.spending.length
-              ? "Across " + plural(stats.dayCount, "day")
-              : "No spending recorded"
-          }
-          symbol="chart"
+          title="Expenses"
+          value={stats.total}
+          detail={detail}
+          symbol="receipt"
         />
       </section>
       {!!state.entries.length && (
@@ -163,22 +187,38 @@ export function Overview({
           <section className="panel chart-panel">
             <div className="panel-heading">
               <div>
-                <h2>Spending activity</h2>
-                <p>Daily expenses in {months(month, shortMonth)}</p>
+                <h2>{incoming ? "Income" : "Spending"} activity</h2>
+                <p>
+                  {incoming ? "Daily income" : "Daily expenses"} in{" "}
+                  {months(month, shortMonth)}
+                </p>
               </div>
-              <span className="chart-key">
-                <span />
-                Spent
-              </span>
+              <div className="flow-switch" role="group" aria-label="Chart type">
+                <button
+                  aria-pressed={!incoming}
+                  onClick={() => setMode("expense")}
+                >
+                  Expenses
+                </button>
+                <button
+                  aria-pressed={incoming}
+                  onClick={() => setMode("income")}
+                >
+                  Income
+                </button>
+              </div>
             </div>
             <div className="chart-frame">
-              {stats.total ? (
+              {total ? (
                 <>
                   <canvas
                     id="spending-chart"
                     ref={canvas}
                     role="img"
-                    aria-label={"Daily expenses for " + months(month)}
+                    aria-label={
+                      (incoming ? "Daily income for " : "Daily expenses for ") +
+                      months(month)
+                    }
                   />
                   <div
                     id="chart-tooltip"
@@ -189,7 +229,7 @@ export function Overview({
                   <details className="visually-hidden">
                     <summary>Read daily totals</summary>
                     <ul>
-                      {stats.values.map((value: number, i: number) => (
+                      {values.map((value: number, i: number) => (
                         <li key={i}>
                           {i + 1} {months(month, shortMonth)}: {money(value)}
                         </li>
@@ -199,7 +239,9 @@ export function Overview({
                 </>
               ) : (
                 <p className="chart-empty">
-                  Import your purchases to see your spending trend.
+                  {incoming
+                    ? "Import a statement or add income to see payments."
+                    : "No expenses recorded this month."}
                 </p>
               )}
             </div>
@@ -207,11 +249,13 @@ export function Overview({
           <section className="panel chart-panel">
             <div className="panel-heading">
               <div>
-                <h2>By category</h2>
+                <h2>
+                  {incoming ? "Income by source" : "Expenses by category"}
+                </h2>
               </div>
             </div>
             <div className="category-inner">
-              {stats.total ? (
+              {total ? (
                 <>
                   <div
                     className="donut"
@@ -223,11 +267,15 @@ export function Overview({
                     aria-hidden="true"
                   >
                     <div className="donut-center">
-                      <strong>{stats.categories.length}</strong>
+                      <strong>{groups.length}</strong>
                       <span>
-                        {stats.categories.length === 1
-                          ? "Category"
-                          : "Categories"}
+                        {incoming
+                          ? groups.length === 1
+                            ? "Source"
+                            : "Sources"
+                          : groups.length === 1
+                            ? "Category"
+                            : "Categories"}
                       </span>
                     </div>
                   </div>
@@ -237,12 +285,12 @@ export function Overview({
                         key={i}
                         style={
                           {
-                            "--category-tone": categoryTone(category),
+                            "--category-tone": tone(category),
                           } as CSSProperties
                         }
                       >
                         <span className="category-symbol" aria-hidden="true">
-                          <Art category={category} />
+                          <Art category={incoming ? "Income" : category} />
                           <span className="category-dot" />
                         </span>
                         <span title={category}>{category}</span>
@@ -253,7 +301,9 @@ export function Overview({
                 </>
               ) : (
                 <p className="chart-empty">
-                  Categories will appear here after an import.
+                  {incoming
+                    ? "No income sources this month."
+                    : "No expenses this month."}
                 </p>
               )}
             </div>

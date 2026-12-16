@@ -240,6 +240,7 @@ const Ledger = (() => {
       const type = knownTransfer || explicitType === "transfer" ? "transfer" :
         explicitType || (debit?.cents ? "expense" : credit?.cents ? "income" :
           sourceAmount.stated ? readType(sourceAmount.stated) :
+          /^(salary|payroll|gaji|dividend|dividen)$/.test(normalize(get("type"))) && !sourceAmount.negative ? "income" :
             sourceAmount.negative === (options.sign === "negative") ? "expense" : "income");
       if (!isMYR) amount = readMoney(get("mainAmount"));
       if (!isMYR && !amount?.cents) {
@@ -250,6 +251,7 @@ const Ledger = (() => {
         merchant, account, date, type, originalType: type,
         cents: isMYR ? sourceAmount.cents : amount.cents,
         category: categoryFor(rawCategory, merchant, type, rules),
+        ...(type === "income" ? { incomeSource: incomeSource({merchant: rawCategory + " " + get("type") + " " + merchant}) } : {}),
         reference: get("reference").slice(0, 120),
         source: options.source
       };
@@ -282,11 +284,36 @@ const Ledger = (() => {
     });
   }
 
+  const incomeSources = ["Salary", "Freelance", "Business", "Investments", "Rental", "Refunds", "Other income"];
+  function incomeSource(entry) {
+    if (incomeSources.includes(entry.incomeSource)) return entry.incomeSource;
+    const text = normalize(entry.merchant);
+    if (/\b(refund|reversal|cashback|cash back|bayaran balik)\b/.test(text)) return "Refunds";
+    if (/\b(salary|payroll|gaji|bonus|wages)\b/.test(text)) return "Salary";
+    if (/\b(freelance|freelancer|gig payment|honorarium)\b/.test(text)) return "Freelance";
+    if (/\b(dividend|dividen|interest|faedah|profit credit|distribution income)\b/.test(text)) return "Investments";
+    if (/\b(rent|rental|sewa)\b/.test(text)) return "Rental";
+    if (/\b(sales|business|invoice|jualan)\b/.test(text)) return "Business";
+    return "Other income";
+  }
+
   function monthStats(entries, month, today) {
     const [year, monthNumber] = month.split("-").map(Number);
     const numDays = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
     const dayCount = month === today.slice(0, 7) ? +today.slice(8) : numDays;
     const values = Array.from({ length: dayCount }, () => 0);
+    const incomeValues = Array.from({ length: dayCount }, () => 0);
+    const sources = new Map();
+    let income = 0, incomeCount = 0;
+    for (const entry of entries) {
+      if (entry.type !== "income" || entry.date.slice(0, 7) !== month) continue;
+      const source = incomeSource(entry);
+      income += entry.cents;
+      incomeCount++;
+      const index = +entry.date.slice(8) - 1;
+      if (index < dayCount) incomeValues[index] += entry.cents;
+      sources.set(source, (sources.get(source) || 0) + entry.cents);
+    }
     const spending = entries.filter(entry => entry.type === "expense" && entry.date.slice(0, 7) === month);
     const categoryTotals = new Map();
     const merchants = new Set();
@@ -299,6 +326,8 @@ const Ledger = (() => {
       merchants.add(normalize(entry.merchant));
     }
     return {
+      income, incomeCount, net: income - total, incomeValues,
+      sources: [...sources].sort((a,b) => b[1] - a[1]),
       total, spending, values, dayCount, merchants: merchants.size,
       dailyAverage: Math.round(total / dayCount), categories: [...categoryTotals].sort((a, b) => b[1] - a[1])
     };
@@ -309,7 +338,7 @@ const Ledger = (() => {
     return number === 1 ? (year - 1) + "-12" : year + "-" + String(number - 1).padStart(2, "0");
   }
 
-  return { categories, normalize, merchantKey, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, monthStats, earlierMonth };
+  return { categories, incomeSources, incomeSource, normalize, merchantKey, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, monthStats, earlierMonth };
 })();
 
 export default Ledger;

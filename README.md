@@ -1,6 +1,6 @@
 # DuitLedger
 
-DuitLedger tracks spending in Malaysian ringgit from bank, card, Spendee, and Touch ’n Go statements. Upload a batch, review the suggested categories, and save it to your account.
+DuitLedger tracks income and expenses in Malaysian ringgit from bank, card, Spendee, and Touch ’n Go statements. Upload a batch, review the suggested categories, and save it to your account.
 
 See [security and financial data handling](SECURITY.md) for session limits, storage details and deployment safeguards.
 
@@ -15,6 +15,14 @@ See [security and financial data handling](SECURITY.md) for session limits, stor
 3. Check the totals, transfers, skipped rows and repeated purchases before saving. Correct categories in **Transactions** and optionally remember a merchant for next time.
 
 The browser reads the files and sends the ledger, merchant rules and import history to Supabase. PDF passwords stay in the browser. Telegram receives any files you send through its bot. Use the direct upload option if you prefer to keep PDFs off Telegram.
+
+## Review monthly cash flow
+
+**Overview** shows recorded income minus expenses for the selected month. Transfers are excluded. This figure covers the transactions in your ledger and may differ from your bank balance. Credits such as refunds and cashback count as incoming money under **Refunds**. Select **Income** above the chart to see daily receipts and sources.
+
+Use **Transactions → All types → Income** to check incoming payments. To fix a misclassified transaction, tap its category, select **Income**, choose the source, then save. Choose **Transfers** for money moved between your own accounts. Existing transactions keep their saved type until you edit them.
+
+Use **+ Add income** for payments missing from statements. Tap the source label to edit or remove a manual entry. If you later import the same payment under a different description or account, remove the manual duplicate.
 
 ## React app and backend
 

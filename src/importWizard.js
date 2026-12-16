@@ -396,6 +396,10 @@ export function mountImport(root, state, saveState, onComplete, files) {
     const uncategorized = batch.entries.filter(
       (entry) => entry.type === "expense" && entry.category === "Other",
     ).length;
+    const income = batch.entries.reduce(
+      (sum, e) => sum + (e.type === "income" ? e.cents : 0),
+      0,
+    );
     const transfers = batch.entries.filter(
       (entry) => entry.type === "transfer",
     ).length;
@@ -404,6 +408,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
       plural(total, "transaction") +
       " ready</strong><span>" +
       [
+        income ? money(income) + " income" : "",
         transfers ? plural(transfers, "transfer") : "",
         uncategorized ? plural(uncategorized, "uncategorised purchase") : "",
         skipped ? plural(skipped, "file") + " skipped until ready" : "",
@@ -438,6 +443,10 @@ export function mountImport(root, state, saveState, onComplete, files) {
       warnings.push(
         plural(issues.invalid, "unreadable or zero-value row") + " skipped",
       );
+    const received = entries.reduce(
+      (sum, e) => sum + (e.type === "income" ? e.cents : 0),
+      0,
+    );
     const expenses = entries
       .filter((entry) => entry.type === "expense")
       .reduce((sum, entry) => sum + entry.cents, 0);
@@ -446,6 +455,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
       plural(entries.length, "new transaction") +
       "</strong>" +
       (entries.length ? " · " + money(expenses) + " in expenses" : "") +
+      (received ? " · " + money(received) + " in income" : "") +
       (warnings.length ? "<br>" + warnings.join(" · ") : "") +
       "</p>" +
       (entries.length
@@ -460,8 +470,17 @@ export function mountImport(root, state, saveState, onComplete, files) {
                 escape(entry.merchant) +
                 '</td><td><span class="preview-category">' +
                 categoryArt(entry.category) +
-                escape(entry.category) +
+                escape(
+                  entry.type === "income"
+                    ? Ledger.incomeSource(entry)
+                    : entry.category,
+                ) +
                 "</span></td><td>" +
+                (entry.type === "income"
+                  ? "+"
+                  : entry.type === "expense"
+                    ? "−"
+                    : "") +
                 money(entry.cents) +
                 "</td></tr>",
             )

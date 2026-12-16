@@ -12,6 +12,7 @@ import {
   type Entry,
   type Save,
   months,
+  today,
   plural,
   formatDate,
   categoryTone,
@@ -23,24 +24,39 @@ type Props = {
   full: boolean;
   save: Save;
   open: () => void;
+  add: () => void;
+  selectMonth: (month: string) => void;
   toast: (message: string) => void;
 };
-export function Transactions({ state, month, full, save, open, toast }: Props) {
+export function Transactions({
+  state,
+  month,
+  full,
+  save,
+  open,
+  add,
+  selectMonth,
+  toast,
+}: Props) {
   const [search, setSearch] = useState(""),
+    [kind, setKind] = useState(""),
     [filter, setFilter] = useState(""),
     [limit, setLimit] = useState(full ? 40 : 5);
   const [editing, edit] = useState<Entry>();
   const monthly = state.entries
     .filter((e) => e.date.startsWith(month))
     .sort((a, b) => b.date.localeCompare(a.date));
-  const categories = [...new Set(monthly.map((e) => e.category))].sort();
+  const label = (e: Entry) =>
+    e.type === "income" ? Ledger.incomeSource(e) : e.category;
+  const selected = monthly.filter((e) => !kind || e.type === kind);
+  const categories = [...new Set(selected.map(label))].sort();
   const query = Ledger.normalize(search);
-  const list = monthly.filter(
+  const list = selected.filter(
     (e) =>
-      (!filter || filter === e.category) &&
-      Ledger.normalize([e.merchant, e.account, e.category].join(" ")).includes(
-        query,
-      ),
+      (!filter || filter === label(e)) &&
+      Ledger.normalize(
+        [e.merchant, e.account, e.category, label(e)].join(" "),
+      ).includes(query),
   );
   if (!full && !state.entries.length)
     return (
@@ -62,11 +78,12 @@ export function Transactions({ state, month, full, save, open, toast }: Props) {
       <div className="panel-heading">
         <div>
           <h2>{full ? "All transactions" : "Recent transactions"}</h2>
+          {full && <p>{plural(list.length, "transaction")}</p>}
         </div>
         {full ? (
-          <span className="chart-key">
-            {plural(monthly.length, "transaction")}
-          </span>
+          <button className="button button-text" onClick={add}>
+            + Add income
+          </button>
         ) : (
           <a className="button button-text" href="#transactions">
             View all
@@ -82,7 +99,7 @@ export function Transactions({ state, month, full, save, open, toast }: Props) {
               type="search"
               id="search"
               aria-label="Search transactions"
-              placeholder="Search merchant or account"
+              placeholder="Search transactions"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -90,6 +107,22 @@ export function Transactions({ state, month, full, save, open, toast }: Props) {
               }}
             />
           </label>
+          <select
+            className="select-field"
+            id="type-filter"
+            aria-label="Filter by transaction type"
+            value={kind}
+            onChange={(e) => {
+              setKind(e.target.value);
+              setFilter("");
+              setLimit(40);
+            }}
+          >
+            <option value="">All types</option>
+            <option value="income">Income</option>
+            <option value="expense">Expenses</option>
+            <option value="transfer">Transfers</option>
+          </select>
           <select
             className="select-field"
             id="category-filter"
@@ -116,7 +149,7 @@ export function Transactions({ state, month, full, save, open, toast }: Props) {
               </caption>
               <thead>
                 <tr>
-                  <th>Merchant</th>
+                  <th>Description</th>
                   <th className="date-head">Date</th>
                   <th className="account-head">Account</th>
                   <th>Category</th>
@@ -156,10 +189,10 @@ export function Transactions({ state, month, full, save, open, toast }: Props) {
                         data-edit={e.id}
                         onClick={() => edit(e)}
                         aria-label={
-                          "Edit " + e.merchant + " category, " + e.category
+                          "Edit " + e.merchant + " category, " + label(e)
                         }
                       >
-                        {e.category}
+                        {label(e)}
                       </button>
                     </td>
                     <td
@@ -185,10 +218,10 @@ export function Transactions({ state, month, full, save, open, toast }: Props) {
             <span className="metric-icon">
               <Icon name="search" />
             </span>
-            {filter || query ? (
+            {filter || query || kind ? (
               <>
                 <h3>No matching transactions</h3>
-                <p>Try another search or category.</p>
+                <p>Try another search or filter.</p>
               </>
             ) : (
               <>
@@ -217,16 +250,18 @@ export function Transactions({ state, month, full, save, open, toast }: Props) {
           state={state}
           save={save}
           close={() => edit(undefined)}
-          done={() => {
+          done={(date, message) => {
+            selectMonth(date.slice(0, 7));
+            setKind("");
             setFilter("");
-            toast("Category updated.");
+            toast(message);
           }}
         />
       )}
     </section>
   );
 }
-function Edit({
+export function Edit({
   entry,
   state,
   save,
@@ -237,9 +272,11 @@ function Edit({
   state: LedgerData;
   save: Save;
   close: () => void;
-  done: () => void;
+  done: (date: string, message: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const creating = !entry.id;
+  const [deleting, setDeleting] = useState(false);
   const [category, setCategory] = useState(entry.category),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -253,7 +290,8 @@ function Edit({
     event.preventDefault();
     if (busy) return;
     setBusy(true);
-    const remember = new FormData(event.currentTarget).has("remember");
+    const fields = new FormData(event.currentTarget);
+    const remember = fields.has("remember");
     const type =
       category === "Transfers"
         ? "transfer"
@@ -266,6 +304,30 @@ function Edit({
       type,
       category,
     };
+    if (type === "income")
+      updated.incomeSource = String(fields.get("incomeSource"));
+    else delete updated.incomeSource;
+    if (entry.manual && !deleting) {
+      const amount = Ledger.readMoney(fields.get("amount"));
+      updated.merchant = String(fields.get("payer")).trim();
+      updated.account = String(fields.get("account")).trim();
+      updated.date = String(fields.get("date"));
+      if (
+        !updated.merchant ||
+        !updated.account ||
+        !amount?.cents ||
+        amount.negative ||
+        amount.stated ||
+        !Ledger.readDate(updated.date) ||
+        updated.date > today
+      ) {
+        setError("Enter a payer, account, valid date and positive RM amount.");
+        setBusy(false);
+        return;
+      }
+      updated.cents = amount.cents;
+      if (creating) updated.id = crypto.randomUUID();
+    }
     const rules = { ...state.rules };
     if (
       remember &&
@@ -277,10 +339,15 @@ function Edit({
       await save({
         ...state,
         rules,
-        entries: state.entries.map((e) => (e.id === entry.id ? updated : e)),
+        started: true,
+        entries: deleting
+          ? state.entries.filter((e) => e.id !== entry.id)
+          : creating
+            ? [...state.entries, updated]
+            : state.entries.map((e) => (e.id === entry.id ? updated : e)),
       });
       dialog.current?.close();
-      done();
+      done(updated.date, deleting ? "Income removed." : "Transaction updated.");
     } catch (err) {
       setError(String(err));
       setBusy(false);
@@ -316,40 +383,143 @@ function Edit({
             &#xe4f6;
           </i>
         </button>
-        <h2 id="edit-title">Edit transaction</h2>
+        <h2 id="edit-title">
+          {creating
+            ? "Add income"
+            : entry.manual
+              ? "Edit income"
+              : "Edit transaction"}
+        </h2>
         <p id="edit-description">
-          {error || entry.merchant + " · " + money(entry.cents)}
+          {error ||
+            (creating
+              ? "Record a payment missing from your statements."
+              : entry.merchant + " · " + money(entry.cents))}
         </p>
       </div>
       <form id="edit-form" onSubmit={submit}>
         <div id="edit-body" className="modal-body">
           <div className="form-grid">
-            <label className="form-field">
-              Category
-              <select
-                disabled={busy}
-                className="select-field"
-                id="edit-category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-              >
-                {categories.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-            </label>
-            <label className="check-field">
-              <input
-                name="remember"
-                id="remember-category"
-                type="checkbox"
-                defaultChecked
-              />
-              Remember this category for future purchases from this merchant
-            </label>
+            {entry.manual && (
+              <>
+                <label className="form-field">
+                  Payer or description
+                  <input
+                    className="field-input"
+                    name="payer"
+                    required
+                    maxLength={180}
+                    defaultValue={entry.merchant}
+                    placeholder="e.g. Design project"
+                  />
+                </label>
+                <div className="form-pair">
+                  <label className="form-field">
+                    Amount (RM)
+                    <input
+                      className="field-input"
+                      inputMode="decimal"
+                      name="amount"
+                      required
+                      maxLength={16}
+                      defaultValue={
+                        entry.cents ? (entry.cents / 100).toFixed(2) : ""
+                      }
+                      placeholder="0.00"
+                    />
+                  </label>
+                  <label className="form-field">
+                    Date received
+                    <input
+                      className="field-input"
+                      type="date"
+                      name="date"
+                      required
+                      max={today}
+                      defaultValue={entry.date}
+                    />
+                  </label>
+                </div>
+                <label className="form-field">
+                  Account
+                  <input
+                    className="field-input"
+                    list="income-accounts"
+                    name="account"
+                    required
+                    maxLength={50}
+                    defaultValue={entry.account}
+                  />
+                </label>
+                <datalist id="income-accounts">
+                  {[
+                    ...new Set([
+                      "Cash",
+                      ...state.entries.map((e) => e.account),
+                    ]),
+                  ].map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+              </>
+            )}
+            {!entry.manual && (
+              <label className="form-field">
+                Category
+                <select
+                  disabled={busy}
+                  className="select-field"
+                  id="edit-category"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                >
+                  {categories.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {category === "Income" && (
+              <label className="form-field">
+                Income source
+                <select
+                  name="incomeSource"
+                  className="select-field"
+                  defaultValue={Ledger.incomeSource(entry)}
+                >
+                  {Ledger.incomeSources.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!["Income", "Transfers"].includes(category) && (
+              <label className="check-field">
+                <input
+                  name="remember"
+                  id="remember-category"
+                  type="checkbox"
+                  defaultChecked
+                />
+                Remember this category for future purchases from this merchant
+              </label>
+            )}
+            {deleting && (
+              <p role="alert">Remove this income from your ledger?</p>
+            )}
           </div>
         </div>
         <div className="modal-footer">
+          {entry.manual && !creating && !deleting && (
+            <button
+              className="button button-text"
+              type="button"
+              disabled={busy}
+              onClick={() => setDeleting(true)}
+            >
+              Remove
+            </button>
+          )}
           <button
             type="button"
             className="button button-outline"
@@ -360,10 +530,15 @@ function Edit({
           </button>
           <button
             type="submit"
+            formNoValidate={deleting}
             disabled={busy}
             className="button button-primary"
           >
-            Save changes
+            {creating
+              ? "Save income"
+              : deleting
+                ? "Confirm removal"
+                : "Save changes"}
           </button>
         </div>
       </form>
