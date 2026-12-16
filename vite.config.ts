@@ -34,7 +34,7 @@ export default defineConfig(({ mode }) => {
                 content:
                   "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' " +
                   url.origin +
-                  "; object-src 'none'; base-uri 'none'; form-action 'self'",
+                  "; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'; frame-src 'none'; manifest-src 'self'",
               },
             },
           ];
