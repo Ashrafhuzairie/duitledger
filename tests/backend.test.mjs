@@ -130,8 +130,21 @@ test("SDK session, private ledger, and paired Telegram delivery", async t => {
   const owner = 507;
   const message = { from: { id: owner }, chat: { id: owner, type: "private" }, message_id: 76 };
   const start = new URL(bot.pairingLink).searchParams.get("start");
-  assert.equal((await (await hook({ message: { ...message, text: "/start invalid" } })).json()).ok, true);
-  assert.match((await (await hook({ message: { ...message, text: "/start " + start } })).json()).text, /Linked/);
+  const sendStart = async text => (await hook({ message: { ...message, text } })).json();
+  for (const text of ["/start", "/start invalid", "/start " + "a".repeat(43)]) {
+    assert.match((await sendStart(text)).text, /Copy pairing command/);
+    assert.equal(connection.telegram_user_id, null);
+  }
+  const expires = connection.pairing_expires_at;
+  connection.pairing_expires_at = new Date(0).toISOString();
+  assert.match((await sendStart("/start " + start)).text, /expired/);
+  connection.pairing_expires_at = expires;
+  assert.equal((await sendStart("/start@OtherBot " + start)).ok,true);
+  assert.equal(connection.telegram_user_id, null);
+  assert.match((await sendStart(" /start@DuitLedgerTestBot  " + start + " ")).text, /Linked/);
+  assert.equal(connection.telegram_user_id, owner);
+  assert.match((await sendStart("/start")).text, /Linked/);
+  assert.equal((await (await request("/api/telegram/status", {auth:alice})).json()).paired,true);
   const document = { file_id: "file-1", file_name: "CIMB.pdf", file_size: 18 };
   await hook({ message: { ...message, from: { id: 999 }, document } });
   assert.equal(documents.length, 0);

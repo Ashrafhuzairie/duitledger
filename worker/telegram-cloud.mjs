@@ -248,16 +248,26 @@ export async function telegramWebhook(request, env, id) {
   if (!sender || sender.is_bot || message.chat?.type !== "private" ||
       !Number.isSafeInteger(sender.id) || sender.id !== message.chat.id) return json({ ok: true });
 
+  const reply = text => json({ method: "sendMessage", chat_id: sender.id, text });
+  const start = message.text?.trim().match(/^\/start(?:@([A-Za-z0-9_]+))?(?:\s+([\s\S]*))?$/i);
+  if (start?.[1] && start[1].toLowerCase() !== connection.bot_username.toLowerCase()) return json({ok:true});
+  const linkedText = "Linked to DuitLedger. Send your statement PDFs here.";
   if (!connection.telegram_user_id) {
-    const code = message.text?.match(/^\/start ([A-Za-z0-9_-]{43})$/)?.[1];
-    if (!code || !(Date.parse(connection.pairing_expires_at) > Date.now()) ||
-        !sameText(await hash(code), connection.pairing_hash)) return json({ ok: true });
+    if (!start) return json({ ok: true });
+    const code = start[2];
+    if (!(Date.parse(connection.pairing_expires_at) > Date.now())) {
+      return reply("This link expired. In DuitLedger, go to Imports → Telegram Inbox and create a new pairing link.");
+    }
+    if (!code || !/^[A-Za-z0-9_-]{43}$/.test(code) || !sameText(await hash(code), connection.pairing_hash)) {
+      return reply("Pairing needs a valid code. In DuitLedger, go to Imports → Telegram Inbox, tap Copy pairing command and send the entire command here.");
+    }
     const linked = await db(env, "telegram_connections", "?" + by("id", id) + "&telegram_user_id=is.null&" + by("pairing_hash",connection.pairing_hash) + "&pairing_expires_at=gt.now", {
       method: "PATCH", prefer: "return=representation", data: { telegram_user_id: sender.id }
     });
-    return linked?.length ? json({ method: "sendMessage", chat_id: sender.id, text: "Linked to DuitLedger. Send your statement PDFs here." }) : json({ ok: true });
+    return linked?.length ? reply(linkedText) : reply("Pairing changed. Refresh Telegram Inbox in DuitLedger to check the latest status.");
   }
   if (Number(connection.telegram_user_id) !== sender.id) return json({ ok: true });
+  if (start) return reply(linkedText);
   const file = message.document;
   if (!file || !Number.isSafeInteger(message.message_id)) return json({ ok: true });
   if (typeof file.file_name !== "string" || !/\.pdf$/i.test(file.file_name) ||

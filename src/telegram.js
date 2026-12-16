@@ -101,13 +101,19 @@ export function mountInbox(root, imported, onReview) {
       body =
         '<p class="form-hint">Open <strong>@' +
         esc(state.bot) +
-        "</strong> in Telegram and tap <strong>Start</strong>. Then return here to finish pairing.</p>" +
+        "</strong> in Telegram and tap <strong>Start</strong>. Wait for “Linked to DuitLedger” before finishing pairing.</p>" +
         '<div class="telegram-actions"><a class="button button-primary" href="' +
         esc(state.pairingLink) +
         '" target="_blank" rel="noopener noreferrer">Open Telegram</a>' +
         '<button type="button" class="button button-outline" data-telegram="sync"' +
         (working ? " disabled" : "") +
-        ">Finish pairing</button></div>";
+        ">Finish pairing</button></div>" +
+        '<div class="telegram-actions"><button class="button button-outline" type="button" data-telegram="copy"' +
+        (working ? " disabled" : "") +
+        ">Copy pairing command</button></div>" +
+        '<p class="form-hint">Still pending? Paste the full command into your private chat with @' +
+        esc(state.bot) +
+        '. Keep it private.</p><div data-copy-result role="status" class="telegram-feedback"></div>';
     } else {
       const pending = pendingFiles(view);
       const list = pending
@@ -184,7 +190,7 @@ export function mountInbox(root, imported, onReview) {
         "Setup is still incomplete. Open the guide above for details.";
     } else if (announce && view.state.pairingLink && !view.state.paired) {
       view.message =
-        "Pairing is pending. Tap Start in the linked bot, then refresh.";
+        "No confirmation yet. Use Copy pairing command and send it to the bot, then try Finish pairing again.";
     }
   }
 
@@ -227,6 +233,36 @@ export function mountInbox(root, imported, onReview) {
       (event) => {
         const action =
           event.target.closest("[data-telegram]")?.dataset.telegram;
+        if (action === "copy" && view.state?.pairingLink) {
+          const code = new URL(view.state.pairingLink).searchParams.get(
+            "start",
+          );
+          const result = root.querySelector("[data-copy-result]");
+          if (!/^[A-Za-z0-9_-]{43}$/.test(code ?? "")) {
+            result.textContent = "Refresh Imports to get a valid command.";
+            return;
+          }
+          const command = "/start " + code;
+          const manual = () => {
+            if (!result.isConnected) return;
+            result.textContent =
+              "Copy the entire command and send it to your bot.";
+            const input = document.createElement("input");
+            input.className = "field-input";
+            input.readOnly = true;
+            input.setAttribute("aria-label", "Private pairing command");
+            input.value = command;
+            result.append(input);
+            input.focus();
+            input.select();
+          };
+          if (!navigator.clipboard?.writeText) manual();
+          else
+            navigator.clipboard.writeText(command).then(() => {
+              result.textContent =
+                "Copied. Send it to your bot, then wait for “Linked to DuitLedger”.";
+            }, manual);
+        }
         if (action === "status") check();
         if (action === "sync") change(view, () => refresh(view, true));
         if (action === "retry" || action === "renew")
