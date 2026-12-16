@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build && wrangler deploy --dry-run --outdir .wrangler/build",
     "deploy": "npm run build && wrangler deploy --keep-vars",
     "verify:live": "node scripts/check-production.mjs",
-    "dev:worker": "wrangler dev --port 8787"
+    "dev:worker": "wrangler dev --port 8787",
+    "auth:policy": "node scripts/auth-policy.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",

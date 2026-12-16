@@ -7,7 +7,7 @@ const origin = JSON.parse(await file("wrangler.jsonc")).vars.DUITLEDGER_ORIGIN;
 const assets = new Map(
   await Promise.all(
     (await readdir(new URL("../dist/assets/", import.meta.url)))
-      .filter((name) => name.endsWith(".js"))
+      .filter((name) => /\.(js|css)$/.test(name))
       .map(async (name) => [
         "/assets/" + name,
         await file("dist/assets/" + name),
@@ -37,7 +37,14 @@ async function request(path, status) {
 }
 
 async function check() {
-  for (const route of ["/", "/login", "/signup", "/auth/confirm"]) {
+  for (const route of [
+    "/",
+    "/login",
+    "/signup",
+    "/forgot-password",
+    "/reset-password",
+    "/auth/confirm",
+  ]) {
     const response = await request(route, 200);
     assert.match(
       response.headers.get("Content-Security-Policy") ?? "",

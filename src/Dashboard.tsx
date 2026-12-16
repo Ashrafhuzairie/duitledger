@@ -1,5 +1,5 @@
 import { useState, useLayoutEffect, useEffect, useRef } from "react";
-import { endSession } from "./utils/supabase";
+import { Security } from "./Security";
 import { Overview, Icon } from "./Overview";
 import { Transactions } from "./Transactions";
 import { mountImport } from "./importWizard";
@@ -342,23 +342,7 @@ export default function Dashboard({ state, save, email }: Props) {
               {page === "imports" && (
                 <Imports state={state} review={setFiles} />
               )}
-              {page === "account" && (
-                <section className="panel account-panel">
-                  <h2>Signed in</h2>
-                  <p className="form-hint">{email}</p>
-                  <p className="form-hint">
-                    This tab signs out after 15 minutes of inactivity. Save your
-                    imports before stepping away.
-                  </p>
-                  <button
-                    className="button button-outline"
-                    data-action="sign-out"
-                    onClick={() => void endSession()}
-                  >
-                    Sign out
-                  </button>
-                </section>
-              )}
+              {page === "account" && <Security email={email} />}
             </div>
           </div>
         </main>

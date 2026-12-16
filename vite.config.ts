@@ -14,6 +14,9 @@ export default defineConfig(({ mode }) => {
     env.VITE_SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_PUBLIC_CLIENT_KEY;
   if (url.protocol !== "https:" || !key.startsWith("sb_publishable_"))
     throw new Error("Use a Supabase HTTPS URL and publishable key.");
+  const turnstile = env.VITE_TURNSTILE_SITE_KEY?.trim()
+    ? " https://challenges.cloudflare.com"
+    : "";
   return {
     define: {
       "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(url.origin),
@@ -34,7 +37,12 @@ export default defineConfig(({ mode }) => {
                 content:
                   "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' " +
                   url.origin +
-                  "; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'; frame-src 'none'; manifest-src 'self'",
+                  turnstile +
+                  "; script-src 'self'" +
+                  turnstile +
+                  "; frame-src " +
+                  (turnstile || "'none'") +
+                  "; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'; manifest-src 'self'",
               },
             },
           ];

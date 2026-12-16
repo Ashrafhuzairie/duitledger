@@ -16,6 +16,7 @@ export function clearSession() {
   for (const suffix of ["", "-user", "-code-verifier"])
     sessionStorage.removeItem(storageKey + suffix);
   sessionStorage.removeItem(deadlineKey);
+  sessionStorage.removeItem("duitledger.reset");
 }
 
 function expired() {

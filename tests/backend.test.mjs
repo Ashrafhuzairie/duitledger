@@ -39,6 +39,7 @@ test("SDK session, private ledger, and paired Telegram delivery", async t => {
     }
     assert.equal(url.host, "supabase.test");
 
+    if(url.pathname==="/rest/v1/rpc/duitledger_security_state")return Response.json("password");
     if (url.pathname === "/auth/v1/user") return Response.json({
       id: options.headers.Authorization.slice(7), email: "alice@example.test"
     });
@@ -159,6 +160,7 @@ test("production token verification uses the public client key only on the confi
 test("new account has no transactions, rules, or import history without Telegram setup", async t => {
   const env = { SUPABASE_URL: "https://supabase.test", SUPABASE_PUBLISHABLE_KEY: "test-public" };
   t.mock.method(globalThis, "fetch", async url => {
+    if(url.pathname==="/rest/v1/rpc/duitledger_security_state")return Response.json("password");
     if (url.pathname === "/auth/v1/user") return Response.json({ id: alice });
     assert.equal(url.pathname, "/rest/v1/ledgers");
     return Response.json([]);
@@ -203,6 +205,7 @@ test("the account pages identify the active Cloudflare deployment", async () => 
 test("the Worker verifies SDK tokens and rejects invalid bearer credentials even with a cookie", async t => {
   const env = { SUPABASE_URL: "https://supabase.test", SUPABASE_PUBLISHABLE_KEY: "test-public" };
   t.mock.method(globalThis, "fetch", async (input, options) => {
+    if(new URL(input).pathname==="/rest/v1/rpc/duitledger_security_state")return Response.json("verified");
     assert.equal(new URL(input).pathname, "/auth/v1/user");
     return options.headers.Authorization === "Bearer sdk-token"
       ? Response.json({ id: alice }) : Response.json({}, {status:401});
@@ -218,6 +221,7 @@ test("the Worker verifies SDK tokens and rejects invalid bearer credentials even
 
 test("Telegram request limits use the verified account before document access", async t=>{
   t.mock.method(globalThis,"fetch",async url=>{
+    if(url.pathname==="/rest/v1/rpc/duitledger_security_state")return Response.json("password");
     assert.equal(url.pathname,"/auth/v1/user");
     return Response.json({id:alice});
   });
@@ -228,5 +232,23 @@ test("Telegram request limits use the verified account before document access", 
   }),env);
   assert.equal(response.status,429);
   assert.equal(response.headers.get("Retry-After"),"60");
-  assert.equal(globalThis.fetch.mock.callCount(),1);
+  assert.equal(globalThis.fetch.mock.callCount(),2);
+});
+
+test("ledger and Telegram require a live session and completed MFA",async t=>{
+  const env={SUPABASE_URL:"https://supabase.test",SUPABASE_PUBLISHABLE_KEY:"test-public"};
+  let state="challenge";
+  t.mock.method(globalThis,"fetch",async (url,init)=>{
+    if(url.pathname==="/auth/v1/user")return Response.json({id:alice});
+    assert.equal(url.pathname,"/rest/v1/rpc/duitledger_security_state");
+    assert.equal(init.headers.Authorization,"Bearer user-token");
+    return Response.json(state);
+  });
+  for(const [value,status] of [["challenge",403],["expired",401],["unknown",401]]){
+    state=value;
+    for(const path of ["/api/ledger","/api/telegram/status"]){
+      const response=await worker.fetch(new Request(site+path,{headers:{Authorization:"Bearer user-token","X-DuitLedger-Account":alice}}),env);
+      assert.equal(response.status,status);
+    }
+  }
 });

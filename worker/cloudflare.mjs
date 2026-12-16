@@ -140,6 +140,17 @@ async function route(request, env) {
       if (!initialLoad && expected !== session.user.id) {
         return json({ error: "Account changed. Reload DuitLedger." }, 412);
       }
+      const state = await sb(env, "/rest/v1/rpc/duitledger_security_state", {
+        access: session.access,
+        method: "POST",
+        data: {},
+      });
+      if (!state.response.ok)
+        return json({ error: "Unable to verify your session." }, 503);
+      if (state.payload === "challenge")
+        return json({ error: "Verify your authenticator code first." }, 403);
+      if (!["verified", "password"].includes(state.payload))
+        return json({ error: "Sign in again." }, 401);
       let result;
       if (pathname === "/api/ledger")
         result = await ledger(request, env, session);
@@ -176,6 +187,8 @@ async function route(request, env) {
         "/signup",
         "/auth.html",
         "/auth/confirm",
+        "/forgot-password",
+        "/reset-password",
       ].includes(pathname)
     ) {
       return await asset(request, env, "/index.html");
@@ -210,7 +223,7 @@ export default {
     // The built HTML also restricts script sources and the exact Supabase host.
     h.set(
       "Content-Security-Policy",
-      "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'",
+      "frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-src https://challenges.cloudflare.com",
     );
     if (url.pathname === "/spreadsheet/read-worker.js")
       h.set(

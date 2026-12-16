@@ -32,12 +32,18 @@ React 19 and TypeScript render the account screens, dashboard, charts and transa
 
 The project URL in `wrangler.jsonc` is `https://anyfuhucbxlvvxexidgv.supabase.co`.
 
-1. Both migrations have already been applied to the project above. For a new project, run the files under `supabase/migrations/` in timestamp order using Supabase CLI or SQL Editor. Keep `duitledger_private` outside the exposed Data API schemas.
+1. All three migrations have already been applied to the project above. For a new project, run the files under `supabase/migrations/` in timestamp order using Supabase CLI or SQL Editor. Keep `duitledger_private` outside the exposed Data API schemas.
 2. Enable the Email provider with **Confirm email** turned on. Set the Supabase **Site URL** to `https://duitledger.ashrafhuzairie.workers.dev` for this deployment.
 3. In the **Confirm signup** email template, use the following confirmation link so the React app can exchange the token for an authenticated session.
 
 ```html
 <a href="{{ .SiteURL }}/auth/confirm#token_hash={{ .TokenHash }}&amp;type=email">Confirm your email</a>
+```
+
+4. See [Security & Privacy setup](SECURITY.md#authentication-setup) for MFA, password policy and Turnstile. Allow the exact HTTPS redirect URLs ending in `/login` and `/reset-password` on your production origin. For the **Reset password** email template use the following link.
+
+```html
+<a href="{{ .SiteURL }}/reset-password#token_hash={{ .TokenHash }}&amp;type=recovery">Reset your password</a>
 ```
 
 ### 2. Cloudflare

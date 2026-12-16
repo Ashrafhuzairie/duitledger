@@ -1,14 +1,18 @@
--- Run in a disposable Supabase test project after applying both migrations.
+-- Run in a disposable Supabase test project after applying all migrations.
 -- The test rolls back its temporary auth.users and ledger rows.
 do $test$
 declare
   first_owner uuid := gen_random_uuid();
   second_owner uuid := gen_random_uuid();
+  first_session uuid := gen_random_uuid();
+  second_session uuid := gen_random_uuid();
   doc jsonb := '{"started":true,"entries":[],"history":[],"rules":{}}';
   saved integer;
 begin
   begin
     insert into auth.users(id) values (first_owner), (second_owner);
+    insert into auth.sessions(id,user_id) values(first_session,first_owner),(second_session,second_owner);
+    perform set_config('request.jwt.claims',jsonb_build_object('session_id',first_session,'sub',first_owner,'aal','aal1')::text,true);
     perform set_config('request.jwt.claim.sub',first_owner::text,true);
     set local role authenticated;
     select revision into saved from public.save_own_ledger(0,doc);
@@ -20,6 +24,7 @@ begin
       raise exception 'Unexpected stale write';
     exception when sqlstate 'PT409' then null;
     end;
+    perform set_config('request.jwt.claims',jsonb_build_object('session_id',second_session,'sub',second_owner,'aal','aal1')::text,true);
     perform set_config('request.jwt.claim.sub',second_owner::text,true);
     if exists (select 1 from public.ledgers) then raise exception 'Account isolation failed'; end if;
     select revision into saved from public.save_own_ledger(0,doc);

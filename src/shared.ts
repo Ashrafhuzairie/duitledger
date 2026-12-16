@@ -127,5 +127,5 @@ export const pageDetails = {
   overview: ["Overview", "Monthly spending across your accounts"],
   transactions: ["Transactions", "Find purchases and update their categories"],
   imports: ["Imports", "Bring your statements into one ledger"],
-  account: ["Account", "Manage your DuitLedger session"],
+  account: ["Security & Privacy", "Manage your sign-in and protect your ledger"],
 };
