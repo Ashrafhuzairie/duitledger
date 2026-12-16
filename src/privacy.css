@@ -1,0 +1,124 @@
+.consent-box {
+  display: grid;
+  gap: 9px;
+  padding: 13px;
+  border: 1px solid var(--accent-line);
+  background: var(--soft);
+  border-radius: 16px;
+  min-width: 0;
+}
+.consent-box .check-field {
+  cursor: pointer;
+  font-size: 0.815rem;
+  line-height: 1.48;
+  color: var(--ink);
+  gap: 10px;
+}
+.consent-box .check-field input {
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  accent-color: var(--accent);
+}
+.notice-link {
+  background: none;
+  border: 0;
+  justify-self: start;
+  padding: 3px 0;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: var(--accent-strong);
+  font-weight: 650;
+  font-size: 0.855rem;
+}
+.notice-languages {
+  display: flex;
+  background: var(--soft-active);
+  border-radius: 12px;
+  padding: 3px;
+}
+.notice-languages button {
+  flex: 1 1 auto;
+  border-radius: 10px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 610;
+  padding: 7px 4px;
+  font-size: 0.79rem;
+}
+.notice-languages [aria-pressed="true"] {
+  color: var(--accent-strong);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+body:has(.privacy-notice[open]) {
+  overflow: hidden;
+}
+dialog.privacy-notice[open] {
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  max-height: min(88dvh, 785px);
+  overflow: hidden;
+}
+.privacy-notice .notice-languages {
+  margin: 0 20px 8px;
+}
+.notice-heading {
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.notice-heading small {
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+.notice-heading h2 {
+  margin-top: 3px;
+  font-size: 1.55rem;
+  letter-spacing: -0.04em;
+}
+.notice-heading button {
+  background: var(--soft);
+  font-size: 1.4rem;
+  border-radius: 50%;
+}
+.notice-content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 21px 22px;
+  line-height: 1.55;
+}
+.notice-content section + section {
+  margin-top: 15px;
+}
+.notice-content h3 {
+  font-size: 0.98rem;
+}
+.notice-content p {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-top: 3px;
+}
+.privacy-notice .modal-footer {
+  flex-shrink: 0;
+}
+.auth-panel:has(.consent-box) {
+  padding-block: 23px;
+  gap: 18px;
+}
+.auth-panel:has(.consent-box) .form-grid {
+  gap: 12px;
+}
+@media (max-width: 380px) {
+  .consent-box {
+    padding: 10px;
+  }
+  .notice-languages button {
+    font-size: 0.74rem;
+  }
+}

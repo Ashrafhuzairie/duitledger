@@ -13,7 +13,7 @@ test("Postgres enforces ledger ownership and denies client access to Telegram ta
       create role anon;
       create role service_role bypassrls;
       create schema auth;
-      create table auth.users(id uuid primary key);
+      create table auth.users(id uuid primary key,raw_user_meta_data jsonb);
       create table auth.sessions(id uuid primary key,user_id uuid,not_after timestamptz);
       create table auth.mfa_factors(user_id uuid,status text);
       create function auth.jwt() returns jsonb language sql stable as
@@ -26,6 +26,7 @@ test("Postgres enforces ledger ownership and denies client access to Telegram ta
       "../supabase/migrations/20261215080542_duitledger.sql",
       "../supabase/migrations/20261215080707_private_ledger_function.sql",
       "../supabase/migrations/20261216003257_require_active_session_and_mfa.sql",
+      "../supabase/migrations/20261216061103_registration_consent.sql",
       "ledger-isolation.sql",
     ]) {
       await db.exec(await readFile(new URL(path, import.meta.url), "utf8"));
@@ -33,7 +34,7 @@ test("Postgres enforces ledger ownership and denies client access to Telegram ta
     const owner = crypto.randomUUID(),
       session = crypto.randomUUID();
     await db.exec(`
-      insert into auth.users values ('${owner}');
+      insert into auth.users values ('${owner}', '{"registration_consent":{"accepted":true,"version":"1.0","language":"EN"}}');
       insert into auth.sessions values ('${session}','${owner}',null);
       insert into auth.mfa_factors values ('${owner}','verified');
       set role authenticated;
@@ -94,6 +95,86 @@ test("Postgres enforces ledger ownership and denies client access to Telegram ta
       }
       await db.exec("reset role");
     }
+  } finally {
+    await db.close();
+  }
+});
+
+test("signup requires current consent and preserves the server record across metadata edits", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create role anon;
+      create role authenticated;
+      create role service_role bypassrls;
+      create role supabase_auth_admin;
+      create schema duitledger_private;
+      grant usage on schema duitledger_private to authenticated;
+      create schema auth;
+      create table auth.users(id uuid primary key default gen_random_uuid(),raw_user_meta_data jsonb);
+      grant usage on schema auth to supabase_auth_admin;
+      grant insert, select on auth.users to supabase_auth_admin;
+      insert into auth.users default values;
+    `);
+    await db.exec(
+      await readFile(
+        new URL(
+          "../supabase/migrations/20261216061103_registration_consent.sql",
+          import.meta.url,
+        ),
+        "utf8",
+      ),
+    );
+    const table = "duitledger_private.registration_consent";
+    assert.equal((await db.query("select * from " + table)).rows.length, 0);
+    const valid = { accepted: true, language: "EN", version: "1.0" };
+    const insert = (data) =>
+      db.query(
+        "insert into auth.users(raw_user_meta_data) values ($1::jsonb)",
+        [JSON.stringify({ registration_consent: data })],
+      );
+    await db.exec("set role supabase_auth_admin");
+    for (const bad of [
+      undefined,
+      null,
+      {},
+      { ...valid, accepted: false },
+      { ...valid, accepted: "true" },
+      { ...valid, version: "0.9" },
+      { ...valid, language: null },
+      { ...valid, language: "XX" },
+    ]) {
+      await assert.rejects(insert(bad), { code: "23514" });
+    }
+    for (const language of ["EN", "BM"])
+      await insert({ ...valid, language, consent_at: "2000-01-01" });
+    await db.exec("reset role; update auth.users set raw_user_meta_data=null");
+    assert.equal(
+      (await db.query("select count(*)::int as n from auth.users")).rows[0].n,
+      3,
+    );
+    assert.deepEqual(
+      (
+        await db.query(
+          "select language from " +
+            table +
+            " where pdpa_consent and policy_version='1.0' and consent_at > now() - interval '1 minute' order by language",
+        )
+      ).rows,
+      [{ language: "BM" }, { language: "EN" }],
+    );
+    for (const role of ["anon", "authenticated", "service_role"]) {
+      await db.exec("set role " + role);
+      for (const query of [
+        "select * from " + table,
+        "delete from " + table,
+        "update " + table + " set language='BM'",
+      ])
+        await assert.rejects(db.query(query), { code: "42501" });
+      await db.exec("reset role");
+    }
+    await db.exec("delete from auth.users");
+    assert.equal((await db.query("select * from " + table)).rows.length, 0);
   } finally {
     await db.close();
   }

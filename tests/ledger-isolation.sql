@@ -10,7 +10,7 @@ declare
   saved integer;
 begin
   begin
-    insert into auth.users(id) values (first_owner), (second_owner);
+    insert into auth.users(id,raw_user_meta_data) select uid, '{"registration_consent":{"accepted":true,"version":"1.0","language":"EN"}}'::jsonb from unnest(array[first_owner,second_owner]) as u(uid);
     insert into auth.sessions(id,user_id) values(first_session,first_owner),(second_session,second_owner);
     perform set_config('request.jwt.claims',jsonb_build_object('session_id',first_session,'sub',first_owner,'aal','aal1')::text,true);
     perform set_config('request.jwt.claim.sub',first_owner::text,true);

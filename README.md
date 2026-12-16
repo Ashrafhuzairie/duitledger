@@ -10,6 +10,12 @@ Select **Help & guides** on the sign-in screen or dashboard for step-by-step ins
 
 [Sign in](https://duitledger.ashrafhuzairie.workers.dev/login) or [create an account](https://duitledger.ashrafhuzairie.workers.dev/signup). Confirm the new account by email. A new ledger has no entries, saved rules or import history. Your first statement populates the charts.
 
+## Registration privacy notice
+
+The signup page offers the v1.0 privacy notice and consent statement in English and Bahasa Malaysia. Consent starts unchecked and resets if the language changes. For this friends-and-family rollout, the contact route is a written request to the administrator through the invitation channel. Provide a monitored public contact and review the notice before wider use.
+
+The registration migration enforces consent on every new Supabase Auth user insert, including users created outside the website. Existing accounts are unaffected. Deploy the matching form before enabling the trigger. New authentication methods must supply the same declaration. The trigger stores the user ID, consent, server time, version and language in `duitledger_private.registration_consent`. Account deletion removes that record. Later profile edits cannot change it. Do not use client metadata for authorization. Preserve published notice versions in Git and update the database validator together with any new version.
+
 ## Import a month of statements
 
 1. Open **Imports → Import statements** and choose your bank, credit card and e-wallet files together. You can mix text-based PDFs, CSV and Excel files, including Spendee exports.
@@ -44,7 +50,7 @@ Before opening registration to the public, configure [custom SMTP](https://supab
 
 The project URL in `wrangler.jsonc` is `https://anyfuhucbxlvvxexidgv.supabase.co`.
 
-1. All three migrations have already been applied to the project above. For a new project, run the files under `supabase/migrations/` in timestamp order using Supabase CLI or SQL Editor. Keep `duitledger_private` outside the exposed Data API schemas.
+1. For a new project, run the files under `supabase/migrations/` in timestamp order using Supabase CLI or SQL Editor. Keep `duitledger_private` outside the exposed Data API schemas.
 2. Enable the Email provider with **Confirm email** turned on. Set the Supabase **Site URL** to `https://duitledger.ashrafhuzairie.workers.dev` for this deployment.
 3. In the **Confirm signup** email template, use the following confirmation link so the React app can exchange the token for an authenticated session.
 

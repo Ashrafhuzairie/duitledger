@@ -1,3 +1,8 @@
+import {
+  PrivacyConsent,
+  noticeVersion,
+  type NoticeLanguage,
+} from "./PrivacyConsent";
 import { Guide } from "./Guide";
 import { authError } from "./utils/authError";
 import { ThemePicker } from "./Theme";
@@ -19,6 +24,8 @@ export default function Auth({ notice }: { notice: string }) {
   const [visible, reveal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(notice);
+  const [language, setLanguage] = useState<NoticeLanguage>("EN");
+  const [accepted, setAccepted] = useState(false);
   const [sent, setSent] = useState(false);
   useEffect(() => {
     document.title = title + " · DuitLedger";
@@ -40,6 +47,12 @@ export default function Auth({ notice }: { notice: string }) {
       email: String(fields.get("email")).trim(),
       password: String(fields.get("password")),
     };
+    if (signup && (!accepted || !fields.has("pdpa")))
+      return setMessage(
+        language === "BM"
+          ? "Persetujuan diperlukan untuk mendaftar."
+          : "Consent is required to create an account.",
+      );
     if (siteKey && !captchaToken)
       return setMessage("Complete verification first.");
     if (signup && Array.from(credentials.password).length < 12)
@@ -66,6 +79,13 @@ export default function Auth({ notice }: { notice: string }) {
             ...credentials,
             options: {
               ...captcha,
+              data: {
+                registration_consent: {
+                  accepted,
+                  version: noticeVersion,
+                  language,
+                },
+              },
               emailRedirectTo: location.origin + "/login",
             },
           })
@@ -212,6 +232,15 @@ export default function Auth({ notice }: { notice: string }) {
                   )}
                 </div>
               )}
+              {signup && !sent && (
+                <PrivacyConsent
+                  language={language}
+                  accepted={accepted}
+                  busy={busy}
+                  onLanguage={setLanguage}
+                  onAccept={setAccepted}
+                />
+              )}
               {!sent && (
                 <Turnstile
                   action={
@@ -233,7 +262,12 @@ export default function Auth({ notice }: { notice: string }) {
                 className="button button-primary"
                 type="submit"
                 id="auth-submit"
-                disabled={busy || sent || (!!siteKey && !captchaToken)}
+                disabled={
+                  busy ||
+                  sent ||
+                  (signup && !accepted) ||
+                  (!!siteKey && !captchaToken)
+                }
               >
                 {busy ? "Please wait…" : title}
               </button>
