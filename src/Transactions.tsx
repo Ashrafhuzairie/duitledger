@@ -1,3 +1,4 @@
+import { YearCorrection } from "./YearCorrection";
 import { CategoryReview } from "./CategoryReview";
 import {
   useState,
@@ -104,6 +105,19 @@ export function Transactions({
           </a>
         )}
       </div>
+      {full && (
+        <YearCorrection
+          state={state}
+          save={save}
+          done={(period, message) => {
+            setSearch("");
+            setKind("");
+            setFilter("");
+            selectMonth(period);
+            toast(message);
+          }}
+        />
+      )}
       {full && (
         <div className="filters">
           <label className="search-field">

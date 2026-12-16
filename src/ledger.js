@@ -244,6 +244,20 @@ const Ledger = (() => {
     return JSON.stringify([account, entry.date, entry.cents, entry.originalType || entry.type, normalize(entry.merchant)]);
   }
 
+  /** @param {import("./shared").Entry[]} entries */
+  function yearChanges(entries, from, to, account = "", month = "") {
+    if (from === to || !/^\d{4}$/.test(to) || +to < 1900 || to > localToday().slice(0,4)) return [];
+    const existing = new Set(entries.filter(e => e.date.startsWith(to + "-")).map(fingerprint));
+    return entries.filter(e => !e.manual && e.date.startsWith(from + "-") &&
+      (!account || e.account === account) && (!month || e.date.startsWith(month + "-")))
+      .sort((a,b) => a.date.localeCompare(b.date)).map(entry => {
+        const date = to + entry.date.slice(4);
+        const reason = !readDate(date) ? "Invalid date" :
+          existing.has(fingerprint({...entry, date})) ? "Possible duplicate" : "";
+        return {entry, date, reason};
+      });
+  }
+
   function statementTransfer(merchant, rawType, source) {
     const description = normalize(merchant);
     const type = normalize(rawType);
@@ -389,7 +403,7 @@ const Ledger = (() => {
     return number === 1 ? (year - 1) + "-12" : year + "-" + String(number - 1).padStart(2, "0");
   }
 
-  return { categories, incomeSources, incomeSource, normalize, merchantKey, canRemember, suggestion, reviewSuggestion, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, monthStats, earlierMonth };
+  return { yearChanges, categories, incomeSources, incomeSource, normalize, merchantKey, canRemember, suggestion, reviewSuggestion, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, monthStats, earlierMonth };
 })();
 
 export default Ledger;

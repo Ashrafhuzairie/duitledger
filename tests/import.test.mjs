@@ -168,3 +168,36 @@ test("short dates stay day-first unless year-first or statement inference is sel
   assert.equal(Ledger.readDate("26/03/03", "ymd"), "2026-03-03");
   assert.equal(Ledger.readDate("03/03/2026", "ymd"), "2026-03-03");
 });
+
+test("bulk year correction scopes imported rows and excludes duplicate or invalid dates", () => {
+  const entry = {
+    id: "1",
+    date: "2003-03-02",
+    merchant: "Store",
+    account: "Card",
+    type: "expense",
+    cents: 900,
+  };
+  const rows = [
+    entry,
+    { ...entry, id: "2", manual: true },
+    { ...entry, id: "3", account: "Bank" },
+    { ...entry, id: "4", date: "2003-12-10" },
+    { ...entry, id: "5", date: "2026-12-10" },
+  ];
+  assert.deepEqual(
+    Ledger.yearChanges(rows, "2003", "2026", "Card", "2003-03"),
+    [{ entry, date: "2026-03-02", reason: "" }],
+  );
+  assert.deepEqual(
+    Ledger.yearChanges(rows, "2003", "2026").map((r) => r.reason),
+    ["", "", "Possible duplicate"],
+  );
+  assert.equal(
+    Ledger.yearChanges([{ ...entry, date: "2004-02-29" }], "2004", "2026")[0]
+      .reason,
+    "Invalid date",
+  );
+  assert.equal(Ledger.yearChanges(rows, "2003", "2003").length, 0);
+  assert.equal(entry.date, "2003-03-02");
+});
