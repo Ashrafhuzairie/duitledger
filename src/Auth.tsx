@@ -1,3 +1,4 @@
+import { authError } from "./utils/authError";
 import { ThemePicker } from "./Theme";
 import { Strength } from "./Password";
 import { Turnstile, siteKey } from "./Turnstile";
@@ -71,7 +72,9 @@ export default function Auth({ notice }: { notice: string }) {
             options: captcha,
           });
       if (error) throw error;
-      if (!data.session) {
+      if (!data.session && !signup) {
+        setMessage("Unable to start a session. Please sign in again.");
+      } else if (!data.session) {
         form.reset();
         setPassword("");
         setSent(true);
@@ -81,18 +84,7 @@ export default function Auth({ notice }: { notice: string }) {
       }
     } catch (err) {
       setMessage(
-        err instanceof Error && "status" in err && err.status === 429
-          ? "Too many attempts. Please wait a few minutes."
-          : err instanceof Error &&
-              "status" in err &&
-              Number(err.status) >= 400 &&
-              Number(err.status) < 500
-            ? forgot
-              ? "Could not send the link. Please try again later."
-              : signup
-                ? "Check your email and password. If you already have an account, sign in."
-                : "Check your email, password and email confirmation."
-            : "Unable to reach Supabase. Please try again.",
+        authError(err, forgot ? "reset" : signup ? "signup" : "login"),
       );
     } finally {
       setBusy(false);
