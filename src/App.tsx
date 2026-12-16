@@ -156,7 +156,7 @@ function Access({ session, reset }: { session: Session; reset: boolean }) {
         <PasswordForm recovery />
       </SecurityShell>
     );
-  return <Account session={session} />;
+  return <Account key={session.user.id} session={session} />;
 }
 
 function Account({ session }: { session: Session }) {

@@ -276,7 +276,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
           statementAccount(importDraft) ||
             (selectedSource(importDraft) === "spendee"
               ? "Use wallets in the file"
-              : "e.g. Maybank savings"),
+              : "Enter account name"),
         ) +
         '" value="' +
         escape(importDraft.account) +

@@ -59,6 +59,7 @@ export default function Dashboard({ state, save, email }: Props) {
     .sort()
     .reverse();
   const open = () => setFiles([]);
+  const welcome = page === "overview" && state.entries.length === 0;
   const monthly = page === "overview" || page === "transactions";
   return (
     <>
@@ -148,7 +149,7 @@ export default function Dashboard({ state, save, email }: Props) {
                 <div className="header-controls">
                   <label
                     id="month-control"
-                    hidden={!monthly}
+                    hidden={!monthly || welcome}
                     className="month-control"
                   >
                     <i className="icon" aria-hidden="true">
@@ -176,7 +177,7 @@ export default function Dashboard({ state, save, email }: Props) {
                   className="button button-primary import-primary"
                   type="button"
                   data-action="import"
-                  hidden={page === "account"}
+                  hidden={page === "account" || welcome}
                   onClick={open}
                 >
                   <i className="icon" aria-hidden="true">
@@ -188,7 +189,7 @@ export default function Dashboard({ state, save, email }: Props) {
             </header>
 
             <div id="page-content">
-              {page === "overview" && (
+              {page === "overview" && !welcome && (
                 <Overview
                   key={month}
                   add={() => setAdding(true)}
@@ -228,7 +229,7 @@ export default function Dashboard({ state, save, email }: Props) {
             category: "Income",
             type: "income",
             manual: true,
-            account: "Cash",
+            account: "",
             date: month === thisMonth ? today : month + "-01",
             merchant: "",
             cents: 0,

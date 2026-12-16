@@ -115,13 +115,13 @@ export default function Auth({ notice }: { notice: string }) {
             <img src="/wallet.svg" alt="" width="360" height="280" />
             <div className="auth-copy">
               <h2>
-                Your spending,
+                Your money,
                 <br />
                 in one place.
               </h2>
               <p>
-                Import bank, card and Touch ’n Go statements. See where your
-                ringgit goes.
+                Import bank, card and Touch ’n Go statements. Track income and
+                expenses in ringgit.
               </p>
             </div>
           </section>

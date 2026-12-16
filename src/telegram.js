@@ -60,28 +60,15 @@ export function mountInbox(root, imported, onReview) {
         ? '<p class="form-hint" role="status">Checking your Telegram connection…</p>'
         : '<button type="button" class="button button-outline" data-telegram="status">Try again</button>';
     } else if (state.unavailable) {
-      const setup = state.setup ?? ["storage", "encryption"];
       body =
-        '<p class="form-hint">The site owner needs to finish setup before you can connect a bot. You can still import statements directly.</p>' +
-        '<details class="telegram-setup"><summary class="telegram-link">How to enable Telegram</summary>' +
-        "<p>In Cloudflare, open Workers &amp; Pages → duitledger → Settings → Variables and Secrets. Check these production runtime secrets, then deploy.</p><ul>" +
-        (setup.includes("storage")
-          ? "<li><code>SUPABASE_SERVICE_ROLE_KEY</code> is missing. Use the Supabase project’s secret or service role key.</li>"
-          : "") +
-        (setup.includes("encryption")
-          ? "<li><code>TELEGRAM_ENCRYPTION_KEY</code> is missing. For first setup, generate it locally with <code>openssl rand -hex 32</code>. Restore the original key for existing connections.</li>"
-          : "") +
-        (setup.includes("format")
-          ? "<li><code>TELEGRAM_ENCRYPTION_KEY</code> must contain exactly 64 hexadecimal characters. Check for spaces or quotes.</li>"
-          : "") +
-        "</ul><p>Keep these secrets in Cloudflare. Only enter your bot token here once setup is complete.</p></details>" +
+        '<p class="form-hint">Telegram is unavailable. You can still import statements directly.</p>' +
         '<div class="telegram-actions"><button type="button" class="button button-outline" data-telegram="status"' +
-        (working ? " disabled>Checking…" : ">Check setup") +
+        (working ? " disabled>Checking…" : ">Try again") +
         "</button></div>";
     } else if (!state.connected) {
       body =
         '<p class="form-hint">Create a dedicated bot with <a class="telegram-link" href="https://t.me/botfather" target="_blank" rel="noopener noreferrer">@BotFather</a>' +
-        " using <strong>/newbot</strong>, then paste its token here.</p>" +
+        " using <strong>/newbot</strong>, then paste its token here. Telegram receives files you send to your bot. Keep PDF passwords in DuitLedger.</p>" +
         '<form class="telegram-connection"><label class="form-field">Bot token<input class="field-input" name="bot-token" type="password" autocomplete="off" spellcheck="false" required></label>' +
         '<button class="button button-primary" type="submit"' +
         (working ? " disabled" : "") +
@@ -186,8 +173,7 @@ export function mountInbox(root, imported, onReview) {
   async function refresh(view, announce = false) {
     view.state = await request("status");
     if (announce && view.state.unavailable) {
-      view.message =
-        "Setup is still incomplete. Open the guide above for details.";
+      view.message = "Telegram is still unavailable. Please try again later.";
     } else if (announce && view.state.pairingLink && !view.state.paired) {
       view.message =
         "No confirmation yet. Use Copy pairing command and send it to the bot, then try Finish pairing again.";

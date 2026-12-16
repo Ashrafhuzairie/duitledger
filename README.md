@@ -38,6 +38,8 @@ React 19 and TypeScript render the account screens, dashboard, charts and transa
 
 ### 1. Supabase
 
+Before opening registration to the public, configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) for confirmation and password reset emails. Supabase’s default mailer only sends to project team members. Verify delivery and both redirect links with a non-team test address you control. A new account should show **Start your ledger** with no balances or transaction history.
+
 The project URL in `wrangler.jsonc` is `https://anyfuhucbxlvvxexidgv.supabase.co`.
 
 1. All three migrations have already been applied to the project above. For a new project, run the files under `supabase/migrations/` in timestamp order using Supabase CLI or SQL Editor. Keep `duitledger_private` outside the exposed Data API schemas.

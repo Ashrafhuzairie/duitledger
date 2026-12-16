@@ -62,15 +62,28 @@ export function Transactions({
     return (
       <section className="panel empty ledger-welcome">
         <img src="/wallet.svg" alt="" width="160" height="125" />
-        <h2>Import your first statement</h2>
+        <h2>Start your ledger</h2>
         <p>
-          Choose bank, credit card or Touch ’n Go statements. Review the
-          suggested categories before saving.
+          Import a bank, card or Touch ’n Go statement. Review the suggested
+          income and expenses before saving.
         </p>
-        <button className="button button-primary" onClick={open}>
-          <Icon name="upload" />
-          Import statements
-        </button>
+        <div className="welcome-actions">
+          <button className="button button-primary" onClick={open}>
+            <Icon name="upload" /> Import statements
+          </button>
+          <button className="button button-outline add-income" onClick={add}>
+            + Add income
+          </button>
+        </div>
+        <small>PDF, CSV and Excel supported</small>
+        <details className="data-notice">
+          <summary>How your statements are handled</summary>
+          <p>
+            Your browser reads direct uploads and unlocks PDFs locally. Saved
+            transactions, categories, rules and import history sync to your
+            account. If you use Telegram, Telegram also receives the files.
+          </p>
+        </details>
       </section>
     );
   return (
@@ -410,7 +423,7 @@ export function Edit({
                     required
                     maxLength={180}
                     defaultValue={entry.merchant}
-                    placeholder="e.g. Design project"
+                    placeholder="Who paid you?"
                   />
                 </label>
                 <div className="form-pair">
@@ -425,7 +438,7 @@ export function Edit({
                       defaultValue={
                         entry.cents ? (entry.cents / 100).toFixed(2) : ""
                       }
-                      placeholder="0.00"
+                      placeholder="Enter amount"
                     />
                   </label>
                   <label className="form-field">
@@ -445,6 +458,7 @@ export function Edit({
                   <input
                     className="field-input"
                     list="income-accounts"
+                    placeholder="Choose or enter an account"
                     name="account"
                     required
                     maxLength={50}
