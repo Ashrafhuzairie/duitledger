@@ -218,3 +218,72 @@ export function cimbRates(entries) {
   }
   return result;
 }
+
+// Statement dates identify the billing cycle even if a card spans two months.
+// For older imports use transaction dates, never the file upload date.
+/** @param {import("./shared").LedgerData} state
+ * @param {string} month */
+export function statementChecklist(state, month) {
+  const files = new Map(
+    state.history.filter((f) => f.importId).map((f) => [f.importId, f]),
+  );
+  const names = new Set(
+    (state.accounts || []).filter((a) => a.kind !== "Cash").map((a) => a.name),
+  );
+  const cash = new Set(
+    (state.accounts || []).filter((a) => a.kind === "Cash").map((a) => a.name),
+  );
+  const activity = new Map();
+  for (const entry of state.entries) {
+    if (entry.manual || cash.has(entry.account)) continue;
+    names.add(entry.account);
+    const file = entry.importId ? files.get(entry.importId) : undefined;
+    if ((file?.statementMonth || entry.date.slice(0, 7)) !== month) continue;
+    if (!activity.has(entry.account))
+      activity.set(entry.account, { count: 0, legacy: 0, files: new Set() });
+    const row = activity.get(entry.account);
+    row.count++;
+    if (file) row.files.add(file);
+    else row.legacy++;
+  }
+  return [...names]
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => {
+      const row = activity.get(name);
+      /** @type {import("./shared").LedgerData["history"]} */
+      const sources = row ? [...row.files] : [];
+      const review =
+        !!row?.legacy ||
+        sources.some(
+          (f) =>
+            f.partial ||
+            f.difference ||
+            Object.values(f.issues || {}).some((n) => n > 0),
+        );
+      const key = JSON.stringify([month, name]);
+      const signature = JSON.stringify([
+        row?.count || 0,
+        ...sources.map((f) => f.importId).sort(),
+      ]);
+      const marked = state.statementChecks?.[key] === signature;
+      const status = marked
+        ? row
+          ? "Verified"
+          : "Not due"
+        : !row
+          ? "Pending"
+          : review
+            ? "Review"
+            : "Imported";
+      return {
+        name,
+        key,
+        signature,
+        status,
+        marked,
+        count: Number(row?.count || 0),
+        legacy: Number(row?.legacy || 0),
+        sources,
+      };
+    });
+}

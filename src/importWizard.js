@@ -321,11 +321,11 @@ export function mountImport(root, state, saveState, onComplete, files) {
         fields +=
           '<label class="form-field">Short dates<select class="select-field" id="import-date-order"><option value="dmy">Day first (DD/MM/YY)</option><option value="ymd">Year first (YY/MM/DD)</option><option value="statement">Use statement month to infer the year</option></select></label>';
       }
-      if (pdf?.needsMonth || pdf?.shortYears) {
+      {
         fields +=
-          '<label class="form-field">Statement month<input class="field-input" id="statement-month" type="month" value="' +
+          '<label class="form-field">Statement month for checklist<input class="field-input" id="statement-month" type="month" min="1900-01" max="2200-12" value="' +
           escape(importDraft.month) +
-          '"><span class="form-hint">Used for dates without a year and when you choose to infer the year.</span></label>';
+          '"><span class="form-hint">Use the billing month for cards. Leave blank to group by transaction date. Required when PDF dates need an inferred year.</span></label>';
       }
       if (!pdf) {
         fields +=
@@ -702,6 +702,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
             .map((record) => ({
               name: record.item.name,
               batchId,
+              statementMonth: record.item.month || undefined,
               importId: record.item.importId,
               digest: record.item.digest,
               partial: !!(

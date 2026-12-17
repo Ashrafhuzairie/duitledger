@@ -41,6 +41,16 @@ const topics = {
     ],
     help: [
       [
+        "Which statements have I imported?",
+        <>
+          Open <b>Imports → Statement checklist</b> and select a month. Expand
+          an account for file details. Add missing accounts in <b>Accounts</b>{" "}
+          and use separate labels for cards and savings. Choose the billing
+          month when importing a card statement. Verify older or partial imports
+          against your statement.
+        </>,
+      ],
+      [
         "How do I check totals or undo an import?",
         <>
           Enter the statement’s total debits to compare against parsed outgoing

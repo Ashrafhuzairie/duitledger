@@ -29,6 +29,8 @@ export type LedgerData = {
     date: string;
     count: number;
     telegramId?: string;
+    statementMonth?: string;
+    partial?: boolean;
     batchId?: string;
     importId?: string;
     debits?: number;
@@ -38,6 +40,7 @@ export type LedgerData = {
     difference?: number | null;
   }[];
   rules: Record<string, string>;
+  statementChecks?: Record<string, string>;
   accounts?: Wallet[];
   budgets?: Budget[];
   goals?: Goal[];

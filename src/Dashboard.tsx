@@ -1,3 +1,4 @@
+import { Checklist } from "./Checklist";
 import { History } from "./History";
 import { Wallets } from "./Wallets";
 import { Planning } from "./Planning";
@@ -264,6 +265,16 @@ export default function Dashboard({ state, save, email }: Props) {
               {page === "plan" && <Planning state={state} save={save} />}
               {page === "imports" && (
                 <>
+                  <Checklist
+                    state={state}
+                    save={save}
+                    initial={
+                      period.mode === "Month"
+                        ? period.start.slice(0, 7)
+                        : thisMonth
+                    }
+                    open={open}
+                  />
                   <Imports state={state} review={setFiles} />
                   <History state={state} save={save} />
                 </>
