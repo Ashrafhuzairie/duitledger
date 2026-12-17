@@ -1,3 +1,4 @@
+import { annualRates } from "./rates.mjs";
 import {
   HttpError,
   body,
@@ -151,6 +152,8 @@ async function route(request, env) {
         return json({ error: "Verify your authenticator code first." }, 403);
       if (!["verified", "password"].includes(state.payload))
         return json({ error: "Sign in again." }, 401);
+      if (request.method === "GET" && pathname.startsWith("/api/rates/"))
+        return annualRates(pathname.slice(11));
       let result;
       if (pathname === "/api/ledger")
         result = await ledger(request, env, session);

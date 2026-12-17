@@ -1,3 +1,4 @@
+import type { Drill } from "./Insights";
 import { type Period, periodLabel } from "./PeriodPicker";
 import { YearCorrection } from "./YearCorrection";
 import { CategoryReview } from "./CategoryReview";
@@ -24,6 +25,7 @@ type Props = {
   state: LedgerData;
   period: Period;
   full: boolean;
+  initial: Drill;
   save: Save;
   open: () => void;
   add: () => void;
@@ -34,15 +36,17 @@ export function Transactions({
   state,
   period,
   full,
+  initial,
   save,
   open,
   add,
   selectMonth,
   toast,
 }: Props) {
-  const [search, setSearch] = useState(""),
-    [kind, setKind] = useState(""),
-    [filter, setFilter] = useState(""),
+  const [account, setAccount] = useState(initial.account || "");
+  const [search, setSearch] = useState(initial.merchant || ""),
+    [kind, setKind] = useState(initial.type || ""),
+    [filter, setFilter] = useState(initial.category || ""),
     [limit, setLimit] = useState(full ? 40 : 5);
   const [editing, edit] = useState<Entry>();
   const displayDate = (date: string) =>
@@ -60,10 +64,13 @@ export function Transactions({
   const query = Ledger.normalize(search);
   const list = selected.filter(
     (e) =>
+      (!account || e.account === account) &&
       (!filter || filter === label(e)) &&
-      Ledger.normalize(
-        [e.merchant, e.account, e.category, label(e)].join(" "),
-      ).includes(query),
+      (search === initial.merchant
+        ? e.merchant === search
+        : Ledger.normalize(
+            [e.merchant, e.account, e.category, label(e)].join(" "),
+          ).includes(query)),
   );
   if (!full && !state.entries.length)
     return (
@@ -125,6 +132,22 @@ export function Transactions({
       )}
       {full && (
         <div className="filters">
+          <select
+            className="select-field"
+            aria-label="Filter by account"
+            value={account}
+            onChange={(e) => {
+              setAccount(e.target.value);
+              setLimit(40);
+            }}
+          >
+            <option value="">All accounts</option>
+            {[...new Set(state.entries.map((e) => e.account))]
+              .sort()
+              .map((a) => (
+                <option key={a}>{a}</option>
+              ))}
+          </select>
           <label className="search-field">
             <Icon name="search" />
             <input
@@ -251,6 +274,11 @@ export function Transactions({
                           ? "−"
                           : ""}
                       {money(e.cents)}
+                      {e.sgd && (
+                        <small className="fx-label">
+                          SGD {(e.sgd / 100).toFixed(2)}
+                        </small>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -332,7 +360,7 @@ export function Edit({
   ];
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || entry.link) return;
     setBusy(true);
     const fields = new FormData(event.currentTarget);
     const remember = fields.has("remember");
@@ -353,7 +381,9 @@ export function Edit({
       updated.incomeSource = String(fields.get("incomeSource"));
     else delete updated.incomeSource;
     if (entry.manual && !deleting) {
-      const amount = Ledger.readMoney(fields.get("amount"));
+      const amount = /SGD|S\$/i.test(String(fields.get("amount")))
+        ? null
+        : Ledger.readMoney(fields.get("amount"));
       updated.merchant = String(fields.get("payer")).trim();
       updated.account = String(fields.get("account")).trim();
       updated.date = String(fields.get("date"));
@@ -455,6 +485,16 @@ export function Edit({
       <form id="edit-form" onSubmit={submit}>
         <div id="edit-body" className="modal-body">
           <div className="form-grid">
+            {entry.sgd && (
+              <p className="form-hint">
+                SGD {(entry.sgd / 100).toFixed(2)} × {entry.rate?.toFixed(5)} ·{" "}
+                {entry.rateSource} {entry.rateDate}. To change the conversion
+                date, undo and re-import the statement.
+              </p>
+            )}
+            {entry.link && (
+              <p>Unlink this transfer in Accounts before editing it.</p>
+            )}
             {entry.manual && (
               <>
                 <label className="form-field">
@@ -528,6 +568,7 @@ export function Edit({
                   name="date"
                   required
                   disabled={busy}
+                  readOnly={!!entry.sgd || !!entry.link}
                   defaultValue={entry.date}
                 />
               </label>
@@ -536,7 +577,7 @@ export function Edit({
               <label className="form-field">
                 Category
                 <select
-                  disabled={busy}
+                  disabled={busy || !!entry.link}
                   className="select-field"
                   id="edit-category"
                   value={category}
@@ -601,7 +642,7 @@ export function Edit({
           <button
             type="submit"
             formNoValidate={deleting}
-            disabled={busy}
+            disabled={busy || !!entry.link}
             className="button button-primary"
           >
             {creating

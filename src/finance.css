@@ -1,0 +1,319 @@
+.finance,
+.fin-card,
+.fin-grid,
+.batch[open] {
+  display: grid;
+  min-width: 0;
+  gap: 16px;
+  align-content: start;
+}
+.fin-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  align-items: start;
+}
+.fin-card {
+  padding: 21px;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.fin-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: -0.04em;
+  font-size: 1.18rem;
+}
+.fin-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  text-align: left;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.fin-line > * {
+  min-width: 0;
+}
+.fin-card .fin-line + .fin-line {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.fin-line .button,
+.fin-line > b {
+  flex: none;
+}
+.fin-line .select-field {
+  max-width: 135px;
+}
+.fin-card small,
+.fin-card p,
+.finance p,
+.review-entry small,
+.fx-label,
+.finance-modal small,
+#import-preview-result small {
+  display: block;
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: var(--muted);
+  font-weight: 450;
+}
+.fin-card p,
+.finance p {
+  font-size: 0.9rem;
+}
+.fin-card summary {
+  color: var(--accent-strong);
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-weight: 620;
+}
+.fin-card details[open] > * + * {
+  margin-top: 10px;
+}
+.fin-card .fin-tag {
+  display: inline-flex;
+  align-items: center;
+  background: var(--soft);
+  padding: 6px 10px;
+  border-radius: 18px;
+  color: var(--accent-strong);
+  font-size: 0.78rem;
+  font-weight: 650;
+  justify-self: start;
+}
+.fin-card .alert-tag {
+  background: color-mix(in srgb, orange 24%, var(--paper));
+  color: var(--ink);
+}
+.fin-big {
+  font-size: clamp(1.4rem, 2.1vw, 2rem);
+  letter-spacing: -0.055em;
+  font-variant-numeric: tabular-nums;
+}
+.fin-card progress {
+  width: 100%;
+  height: 12px;
+  accent-color: var(--accent);
+}
+.wallet-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.wallet-card:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse at 100% 0,
+    color-mix(in srgb, var(--accent) 18%, transparent),
+    transparent 68%
+  );
+}
+.wallet-card:nth-child(3n + 2):before {
+  background: radial-gradient(ellipse at 100% 0, #9983f733, transparent 68%);
+}
+.wallet-card:nth-child(3n + 3):before {
+  background: radial-gradient(ellipse at 100% 0, #ffba483d, transparent 68%);
+}
+.fin-switch {
+  width: min(410px, 100%);
+  padding: 4px;
+  background: var(--glass-panel);
+}
+.fin-switch button {
+  flex: 1;
+  min-height: 38px;
+  font-size: 0.88rem;
+}
+.insights {
+  margin: 18px 0;
+  align-items: stretch;
+}
+.drill,
+.category-drill,
+.mask-toggle {
+  border: none;
+  background: none;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.category-drill {
+  font-size: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  text-align: left;
+}
+.drill:hover,
+.category-drill:hover,
+.mask-toggle:hover {
+  text-decoration: underline;
+}
+.mask-toggle {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--accent-strong);
+  margin-top: 6px;
+}
+.mask-money
+  :is(
+    .metric-value,
+    .metric-detail,
+    .chart-frame,
+    .categories strong,
+    .amount-cell,
+    .annual-row > :not(:first-child),
+    .insights .fin-line,
+    .heat
+  ) {
+  filter: blur(9px);
+  user-select: none;
+  pointer-events: none;
+}
+.heat {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18px, 1fr));
+  gap: 4px;
+}
+.heat button {
+  border: 0;
+  background: var(--accent);
+  height: 20px;
+  border-radius: 5px;
+}
+.heat button:not(:disabled):hover {
+  outline: 2px solid var(--ink);
+}
+.telegram-inbox + .fin-card {
+  margin-top: 18px;
+}
+.review-entry {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  min-width: 0;
+}
+.review-entry .check-field {
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.review-entry .check-field strong {
+  margin-left: auto;
+  flex: none;
+}
+.review-entry:has([data-pick]:checked) {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+.review-entry:has([data-exclude]:checked) {
+  opacity: 0.68;
+}
+.review-tools,
+.review-pages {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.review-tools .select-field,
+.review-tools .field-input {
+  width: 100px;
+  min-width: 0;
+  flex: 1 1 96px;
+}
+.review-tools .button {
+  min-width: 92px;
+}
+.review-entry input[type="date"],
+.finance .select-field,
+.finance-modal .field-input {
+  min-width: 0;
+  width: 100%;
+}
+#import-preview-result {
+  min-width: 0;
+}
+#import-preview-result,
+#import-body .form-field,
+.finance-modal .form-field {
+  min-width: 0;
+}
+#import-dialog .form-pair,
+.finance-modal .form-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 881px) {
+  .sidebar {
+    overflow-y: auto;
+  }
+  .layout .nav a {
+    min-height: 42px;
+  }
+}
+@media (max-width: 880px) {
+  .layout .nav {
+    width: min(530px, calc(100% - 16px));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0;
+  }
+  .layout .nav a {
+    font-size: clamp(0.6rem, 2.6vw, 0.74rem);
+    padding-inline: 0;
+  }
+  .layout .nav a[data-page="transactions"] span {
+    font-size: 0;
+  }
+  .layout .nav a[data-page="transactions"] span:after {
+    content: "Activity";
+    font-size: clamp(0.6rem, 2.6vw, 0.74rem);
+  }
+}
+@media (max-width: 600px) {
+  .fin-card {
+    padding: 15px;
+  }
+  .fin-grid {
+    gap: 12px;
+  }
+  .fin-switch button {
+    font-size: 0.8rem;
+    padding-inline: 7px;
+  }
+  .fin-line {
+    font-size: 0.83rem;
+    gap: 7px;
+  }
+  .fin-line .select-field {
+    max-width: 110px;
+  }
+  .fin-line .button {
+    padding-inline: 9px;
+  }
+  .fx-label {
+    font-size: 0.69rem;
+  }
+  .review-entry .form-pair,
+  .finance-modal .form-pair {
+    grid-template-columns: 1fr;
+  }
+  .review-entry input[type="date"] {
+    max-width: 100%;
+  }
+  .insights {
+    grid-template-columns: 1fr;
+  }
+  .filters .select-field {
+    flex: 1 1 42%;
+  }
+}

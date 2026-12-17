@@ -41,6 +41,27 @@ const topics = {
     ],
     help: [
       [
+        "How do I check totals or undo an import?",
+        <>
+          Enter the statement’s total debits to compare against parsed outgoing
+          transactions before exclusions. Tick rows to correct the year or
+          category together. To reverse new imports, expand a file in{" "}
+          <b>Imports → Import history</b>. Undo one file or the entire batch.
+          Older imports have no file identifiers.
+        </>,
+      ],
+      [
+        "How are Singapore dollars converted?",
+        <>
+          Label the statements CIMB Singapore and CIMB Malaysia. Check the
+          currency in each file. In <b>Accounts → Transfer matching</b>, confirm
+          both sides of your own transfer. DuitLedger divides MYR by SGD. Apply
+          the rate to same-day ECB entries if appropriate. Other SGD dates use
+          ECB reference rates via Frankfurter unless you supply a bank rate.
+          Only the currency pair and year range are requested.
+        </>,
+      ],
+      [
         "Why are transactions missing?",
         <>
           Check the selected month and import warnings. Duplicate rows and
@@ -59,7 +80,7 @@ const topics = {
       [
         "How do I secure my account?",
         <>
-          Go to <b>Account → Set up authenticator</b>. Scan the QR code in your
+          Go to <b>Security → Set up authenticator</b>. Scan the QR code in your
           authenticator app and enter its code. Add a backup authenticator on a
           separate device in case you lose your phone.
         </>,
@@ -188,6 +209,15 @@ const topics = {
       ],
     ],
     help: [
+      [
+        "How do I plan spending and savings?",
+        <>
+          In <b>Plan</b>, add a budget and choose the day your pay cycle starts.
+          Review monthly suggestions under <b>Recurring</b>. Confirm only
+          ongoing bills. Under <b>Goals</b>, enter a target and update the saved
+          amount when you make a deposit. Figures depend on imported data.
+        </>,
+      ],
       [
         "How do I avoid counting income twice?",
         <>

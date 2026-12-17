@@ -123,7 +123,7 @@ function YearDialog({
         <h2 id="year-title">Bulk change year</h2>
         <p>
           Only the year changes. Check the day and month against your statement.
-          Manual entries are excluded.
+          Manual, linked and converted entries are excluded.
         </p>
       </div>
       <div className="modal-body form-grid">

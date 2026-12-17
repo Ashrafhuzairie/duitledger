@@ -1,3 +1,4 @@
+import type { Drill } from "./Insights";
 import { type Period, periodLabel } from "./PeriodPicker";
 import { useState, useEffect, useRef, type CSSProperties } from "react";
 import Ledger from "./ledger";
@@ -83,12 +84,14 @@ export function Overview({
   state,
   period,
   selectMonth,
+  drill,
   theme,
   add,
 }: {
   state: LedgerData;
   period: Period;
   selectMonth: (month: string) => void;
+  drill: (d: Drill) => void;
   theme: string;
   add: () => void;
 }) {
@@ -316,7 +319,22 @@ export function Overview({
                           <Art category={incoming ? "Income" : category} />
                           <span className="category-dot" />
                         </span>
-                        <span title={category}>{category}</span>
+                        {category === "Remaining" ? (
+                          <span>{category}</span>
+                        ) : (
+                          <button
+                            className="category-drill"
+                            title={category}
+                            onClick={() =>
+                              drill({
+                                category,
+                                type: incoming ? "income" : "expense",
+                              })
+                            }
+                          >
+                            {category}
+                          </button>
+                        )}
                         <strong>{money(cents)}</strong>
                       </li>
                     ))}

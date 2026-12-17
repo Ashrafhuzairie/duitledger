@@ -6,9 +6,9 @@ const Ledger = (() => {
     date: ["date", "transaction date", "trans date", "txn date", "transaction datetime", "transaction date time", "date time", "posting date", "posted date", "value date", "tarikh", "tarikh transaksi", "tarikh urus niaga"],
     merchant: ["merchant", "merchant name", "payee", "description", "transaction description", "transaction details", "transaction particulars", "particulars", "details", "butiran", "keterangan", "recipient", "narration", "name", "title"],
     note: ["note", "notes", "remarks", "remark", "reference note", "memo", "catatan"],
-    amount: ["amount", "transaction amount", "total amount", "amount myr", "amount rm", "transaction amount myr", "transaction amount rm", "jumlah", "amaun", "amaun rm"],
-    debit: ["debit", "debit amount", "debit myr", "debit rm", "withdrawal", "withdrawals", "money out", "paid out", "outflow", "pengeluaran"],
-    credit: ["credit", "credit amount", "credit myr", "credit rm", "deposit", "deposits", "money in", "paid in", "inflow", "kemasukan"],
+    amount: ["amount", "transaction amount", "total amount", "amount myr", "amount rm", "amount sgd", "transaction amount myr", "transaction amount rm", "jumlah", "amaun", "amaun rm"],
+    debit: ["debit", "debit amount", "debit myr", "debit rm","debit sgd", "withdrawal", "withdrawals", "money out", "paid out", "outflow", "pengeluaran"],
+    credit: ["credit", "credit amount", "credit myr", "credit rm","credit sgd", "deposit", "deposits", "money in", "paid in", "inflow", "kemasukan"],
     account: ["wallet", "wallet name", "account", "account name", "source account", "account alias", "bank", "akaun", "e wallet"],
     category: ["category", "category name", "kategori"],
     type: ["type", "transaction type", "payment type", "debit credit", "debit or credit", "dr cr", "direction", "jenis", "jenis transaksi"],
@@ -130,7 +130,7 @@ const Ledger = (() => {
     let text = String(value ?? "").trim().replace(/\u2212/g, "-");
     if (!text || text === "-") return null;
     const stated = text.match(/\s*(DR|CR)\s*$/i)?.[1]?.toUpperCase();
-    text = text.replace(/\s*(DR|CR)\s*$/i, "").replace(/MYR|RM/gi, "").replace(/\s+/g, "");
+    text = text.replace(/\s*(DR|CR)\s*$/i, "").replace(/SGD|S\$|MYR|RM/gi, "").replace(/\s+/g, "");
     const negative = /^\(.*\)$/.test(text) || text.startsWith("-") || text.endsWith("-");
     text = text.replace(/^[+(\-]|[)\-]$/g, "");
     if (/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(text)) text = text.replaceAll(",", "");
@@ -240,8 +240,19 @@ const Ledger = (() => {
 
   function fingerprint(entry) {
     const account = normalize(entry.account);
-    if (entry.reference) return JSON.stringify(["ref", account, entry.reference.trim().toLowerCase(), entry.date, entry.cents, normalize(entry.merchant)]);
-    return JSON.stringify([account, entry.date, entry.cents, entry.originalType || entry.type, normalize(entry.merchant)]);
+    const value = entry.sgd ? "SGD"+entry.sgd : entry.cents;
+    if (entry.reference) return JSON.stringify(["ref", account, entry.reference.trim().toLowerCase(), entry.date, value, normalize(entry.merchant)]);
+    return JSON.stringify([account, entry.date, value, entry.originalType || entry.type, normalize(entry.merchant)]);
+  }
+
+  function rateFor(date, rates, override) {
+    if (override) return Number(override)>0 && Number(override)<20 ? {rate:Number(override), rateDate:date, rateSource:"Manual"} : null;
+    for (let back=0;back<=7;back++){
+      const day = new Date(Date.parse(date)-back*86400000).toISOString().slice(0,10);
+      const rate = rates?.[day];
+      if(Number.isFinite(rate)&&rate>0&&rate<20) return {rate,rateDate:day,rateSource:"ECB"};
+    }
+    return null;
   }
 
   /** @param {import("./shared").Entry[]} entries */
@@ -252,7 +263,7 @@ const Ledger = (() => {
       (!account || e.account === account) && (!month || e.date.startsWith(month + "-")))
       .sort((a,b) => a.date.localeCompare(b.date)).map(entry => {
         const date = to + entry.date.slice(4);
-        const reason = !readDate(date) ? "Invalid date" :
+        const reason = entry.sgd||entry.link ? "FX or linked transfer" : !readDate(date) ? "Invalid date" :
           existing.has(fingerprint({...entry, date})) ? "Possible duplicate" : "";
         return {entry, date, reason};
       });
@@ -269,17 +280,24 @@ const Ledger = (() => {
 
   function importEntries(table, options, existing, rules) {
     const entries = [];
-    const issues = { invalid: 0, foreign: 0, duplicates: 0 };
+    const issues = { invalid: 0, foreign: 0, duplicates: 0, missingRates:0, excluded:0 };
+    const missingYears = new Set();
+    const skipped=[];
+    let debits=0,credits=0;
+    const currencies=new Set();
     const originalCounts = new Map();
     const batchCounts = new Map();
     for (const entry of existing) {
       const key = fingerprint(entry);
       originalCounts.set(key, (originalCounts.get(key) || 0) + 1);
     }
-    for (const row of table.rows) {
+    for (const [rowIndex,row] of table.rows.entries()) {
       const get = field => row[options.columns[field]] || "";
-      const date = readDate(get("date"), options.order);
-      const currency = get("currency");
+      const edit=options.edits?.get(rowIndex);
+      const date = readDate(edit?.date || get("date"), options.order);
+      const marked = [get("amount"), get("debit"), get("credit")].join(" ");
+      const currency = get("currency").trim() || (/SGD|S\$/i.test(marked) ? "SGD" : /MYR|RM/i.test(marked) ? "MYR" : options.currency || "MYR");
+      const sgd = ["sgd","singapore dollar","s$"].includes(currency.toLowerCase());
       const isMYR = currencyIsMYR(currency);
       const canConvert = Boolean(get("mainCurrency")) && currencyIsMYR(get("mainCurrency")) && Boolean(get("mainAmount"));
       let amount = readMoney(get("amount"));
@@ -288,10 +306,11 @@ const Ledger = (() => {
       const sourceAmount = debit?.cents ? debit : credit?.cents ? credit : amount;
       // Bank extracts may include closing balances and statement footers.
       if (!date || !sourceAmount?.cents || (debit?.cents && credit?.cents)) {
-        issues.invalid++;
+        skipped.push([rowIndex,"Invalid date, zero or ambiguous amount"]); issues.invalid++;
         continue;
       }
-      if (!isMYR && !canConvert) {
+      if (!isMYR && !canConvert && !sgd) {
+        skipped.push([rowIndex,"Unsupported currency"]);
         issues.foreign++;
         continue;
       }
@@ -302,18 +321,29 @@ const Ledger = (() => {
       const explicitType = rawType === "transfer" && options.source !== "Spendee" ? "" : rawType;
       const knownTransfer = /^(transfer|transfers|own accounts|own account transfer)$/.test(normalize(rawCategory)) ||
         statementTransfer(merchant, get("type"), options.source);
-      const type = knownTransfer || explicitType === "transfer" ? "transfer" :
-        explicitType || (debit?.cents ? "expense" : credit?.cents ? "income" :
+      const direction = (explicitType !== "transfer" && explicitType) || (debit?.cents ? "expense" : credit?.cents ? "income" :
           sourceAmount.stated ? readType(sourceAmount.stated) :
           /^(salary|payroll|gaji|dividend|dividen)$/.test(normalize(get("type"))) && !sourceAmount.negative ? "income" :
             sourceAmount.negative === (options.sign === "negative") ? "expense" : "income");
-      if (!isMYR) amount = readMoney(get("mainAmount"));
-      if (!isMYR && !amount?.cents) {
-        issues.foreign++;
-        continue;
+      const type = knownTransfer || explicitType==="transfer" ? "transfer" : direction;
+      currencies.add(sgd?"SGD":isMYR?"MYR":currency.toUpperCase());
+      if(direction==="income")credits+=sourceAmount.cents;
+      else debits+=sourceAmount.cents;
+      let fx;
+      if (!isMYR){
+        amount=canConvert ? readMoney(get("mainAmount")) : null;
+        if(sgd){
+          fx = amount?.cents ? {rate:amount.cents/sourceAmount.cents, rateDate:date,rateSource:"Statement"} :
+            !options.rate && options.cimb?.[date] ? {rate:options.cimb[date],rateDate:date,rateSource:"CIMB"} :
+            rateFor(date,options.rates,edit?.rate || options.rate);
+          if(!fx) { missingYears.add(date.slice(0,4));issues.missingRates++;skipped.push([rowIndex,"Missing SGD rate"]);continue; }
+          amount={cents:Math.round(sourceAmount.cents*fx.rate)};
+        }
+        if(!amount?.cents || !Number.isSafeInteger(amount.cents)) {issues.foreign++;skipped.push([rowIndex,"Invalid conversion"]);continue;}
       }
       const entry = {
-        merchant, account, date, type, originalType: type,
+        merchant, account, date, type, originalType: type, direction,
+        ...(fx?{sgd:sourceAmount.cents,...fx}:{}),
         cents: isMYR ? sourceAmount.cents : amount.cents,
         category: categoryFor(rawCategory, merchant, type, rules),
         ...(type === "income" ? { incomeSource: incomeSource({merchant: rawCategory + " " + get("type") + " " + merchant}) } : {}),
@@ -324,12 +354,16 @@ const Ledger = (() => {
       const seen = batchCounts.get(key) || 0;
       batchCounts.set(key, seen + 1);
       if (seen < (originalCounts.get(key) || 0) || (entry.reference && seen > 0)) {
-        issues.duplicates++;
+        skipped.push([rowIndex,"Duplicate"]); issues.duplicates++;
         continue;
+      }
+      if (options.review) {
+        entry.rowIndex=rowIndex;
+        if(edit?.exclude) {entry.excluded=true;issues.excluded++;}
       }
       entries.push(entry);
     }
-    return { entries, issues };
+    return { entries, issues, skipped, missingYears, debits, credits, currencies:[...currencies] };
   }
 
   function matchWalletFunding(entries, previous = []) {
@@ -430,7 +464,7 @@ const Ledger = (() => {
     return number === 1 ? (year - 1) + "-12" : year + "-" + String(number - 1).padStart(2, "0");
   }
 
-  return { yearChanges, categories, incomeSources, incomeSource, normalize, merchantKey, canRemember, suggestion, reviewSuggestion, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, calendarPeriod, inPeriod, rangeStats, monthStats, earlierMonth };
+  return { rateFor, yearChanges, categories, incomeSources, incomeSource, normalize, merchantKey, canRemember, suggestion, reviewSuggestion, matchColumns, readTable, localToday, readDate, readMoney, importEntries, matchWalletFunding, calendarPeriod, inPeriod, rangeStats, monthStats, earlierMonth };
 })();
 
 export default Ledger;

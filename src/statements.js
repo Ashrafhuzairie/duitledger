@@ -10,7 +10,7 @@ const Statements = (() => {
   };
   const pdfHeader = ["Date", "Description", "Amount", "Type", "Currency"];
   const token = /^(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}(?:[-/.](?:\d{4}|\d{2}))?|\d{1,2}[\s-]+[a-z]{3,9}(?:[\s,-]+(?:\d{4}|\d{2}(?![\s-]+(?:jan|feb|mar|mac|apr|may|mei|jun|jul|aug|ogo|sep|oct|okt|nov|dec|dis)[a-z]*\b)))?)(?=[\s,]|$)/i;
-  const amountPattern = /(?<![\w.,])(?:MYR|RM)?\s*[(-]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?:\s*[)\-])?(?:\s*(?:CR|DR)\b)?(?![\d.,])/gi;
+  const amountPattern = /(?<![\w.,])(?:MYR|RM|SGD|S\$)?\s*[(-]?\s*(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}(?:\s*[)\-])?(?:\s*(?:CR|DR)\b)?(?![\d.,])/gi;
 
 
   function readText(bytes) {
@@ -25,6 +25,8 @@ const Statements = (() => {
     const spacedKey = key.replace(/_/g, " ");
     const wallet = /\b(touch n go|touchngo|tng|tng digital|tng ewallet)\b/.test(spacedKey);
     const bank = [
+      [/\b(dbs|posb)\b/, "DBS Singapore"],
+      [/\bcimb (sg|singapore)\b/, "CIMB Singapore"],
       [/\b(maybank|maybank2u|malayan banking|maybank islamic|m2u|mae)\b/, "Maybank"],
       [/\b(cimb|cimbclicks|cimb clicks|octo)\b/, "CIMB"],
       [/\b(hong leong|hongleong|hlb|hlb connect|hong leong bank)\b/, "Hong Leong"]
@@ -101,7 +103,7 @@ const Statements = (() => {
         const identified = identifySource(file.name, headerText);
         const parsed = extractPdfRows(lines, identified.kind);
         if (!parsed.rows.length) throw new Error("No transaction table was recognised in this PDF. Try the original digital statement or a CSV export.");
-        return { pdf: parsed, detected: identified.kind, account: identified.account, format: "PDF" };
+        return { currency:/\bSGD\b/i.test(headerText) && !/\bMYR\b/i.test(headerText)?"SGD":"", pdf: parsed, detected: identified.kind, account: identified.account, format: "PDF" };
       } finally {
         await task.destroy().catch(() => {});
       }
@@ -265,7 +267,7 @@ const Statements = (() => {
     return {
       header: pdfHeader,
       columns: ledger.matchColumns(pdfHeader),
-      rows: pdf.rows.map(row => [scanDate(row.date, month, order) || "", row.merchant, row.amount, row.type, "MYR"])
+      rows: pdf.rows.map(row => [scanDate(row.date, month, order) || "", row.merchant, row.amount, row.type, ""])
     };
   }
 

@@ -1,31 +1,10 @@
+import { cimbRates } from "./finance";
+import { accountFetch } from "./utils/supabase";
 import Ledger from "./ledger";
 import Statements from "./statements";
-import {
-  icons,
-  categoryKey,
-  categoryArtwork,
-  plural,
-  money,
-  formatDate,
-} from "./shared";
+import { icons, plural, money } from "./shared";
 const icon = (name) =>
   '<i class="icon" aria-hidden="true">&#' + icons[name] + ";</i>";
-function categoryArt(category) {
-  const key = categoryKey(category);
-  const index = categoryArtwork.indexOf(key);
-  const x = ((index % 4) * 100) / 3;
-  const y = (Math.floor(index / 4) * 100) / 3;
-  return (
-    '<span aria-hidden="true" class="category-art" style="--tile-x:' +
-    x +
-    "%;--tile-y:" +
-    y +
-    "%;--art-hue:var(--hue-" +
-    key +
-    ')"></span>'
-  );
-}
-
 const escape = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -39,6 +18,25 @@ export function mountImport(root, state, saveState, onComplete, files) {
   const $ = (selector) =>
     selector === "#import-dialog" ? root : root.querySelector(selector);
   let writing = false;
+  const cimb = cimbRates(state.entries);
+  const rates = {},
+    requested = new Set(),
+    loading = new Set();
+  async function loadRates(year) {
+    if (requested.has(year) || requested.size >= 24) return;
+    requested.add(year);
+    loading.add(year);
+    try {
+      const response = await accountFetch("/api/rates/" + year, "GET");
+      if (response.ok) Object.assign(rates, await response.json());
+    } catch {
+      /* A manual quote remains available offline. */
+    } finally {
+      loading.delete(year);
+      if (root.open && !writing && $("#import-preview-result"))
+        showImportResult();
+    }
+  }
   let importDraft;
   let importBatch = [];
   let importSource = "auto";
@@ -176,6 +174,12 @@ export function mountImport(root, state, saveState, onComplete, files) {
         '<button type="button" class="button button-outline" data-close="import-dialog">Cancel</button>';
       const draft = {
         name,
+        importId: makeId(),
+        edits: new Map(),
+        selected: new Set(),
+        page: 0,
+        rate: "",
+        expected: "",
         source,
         account: "",
         order: "dmy",
@@ -185,6 +189,20 @@ export function mountImport(root, state, saveState, onComplete, files) {
         telegramId: file.telegramId,
       };
       try {
+        const digest = await crypto.subtle.digest(
+          "SHA-256",
+          await file.arrayBuffer(),
+        );
+        draft.digest = Array.from(new Uint8Array(digest), (v) =>
+          v.toString(16).padStart(2, "0"),
+        ).join("");
+        if (
+          importBatch.some((b) => b.digest === draft.digest && !b.error) ||
+          state.history.some((b) => b.digest === draft.digest && !b.partial)
+        )
+          throw new Error(
+            "This exact statement is already in the ledger or batch. Remove it here, or undo its previous import first.",
+          );
         const result = await Statements.read(file, (incorrect) => {
           if (token !== readingFile) return Promise.resolve(null);
           return askStatementPassword(name, incorrect);
@@ -197,6 +215,14 @@ export function mountImport(root, state, saveState, onComplete, files) {
         if (draft.pdf)
           draft.table = Statements.pdfTable(draft.pdf, draft.month);
         draft.columns = { ...draft.table.columns };
+        draft.currency ||= state.accounts?.find(
+          (a) => a.name === draft.detectedAccount,
+        )?.currency;
+        draft.currency ||=
+          /singapore/i.test(result.account) ||
+          draft.table.header.some((h) => /\bsgd\b/i.test(h))
+            ? "SGD"
+            : "MYR";
       } catch (error) {
         if (token !== readingFile || !$("#import-dialog").open) return;
         draft.error =
@@ -275,7 +301,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
         '<div class="form-pair"><label class="form-field">Statement type<select class="select-field" id="review-source">' +
         sourceOptions(importDraft.source) +
         '</select></label><label class="form-field">Account label' +
-        '<input id="import-account" class="field-input" type="text" maxlength="50" placeholder="' +
+        '<input id="import-account" list="wallet-options" class="field-input" type="text" maxlength="50" placeholder="' +
         escape(
           statementAccount(importDraft) ||
             (selectedSource(importDraft) === "spendee"
@@ -285,6 +311,12 @@ export function mountImport(root, state, saveState, onComplete, files) {
         '" value="' +
         escape(importDraft.account) +
         '"></label></div>';
+      fields += `<datalist id="wallet-options">${[...new Set([...(state.accounts || []).map((a) => a.name), ...state.entries.map((e) => e.account)])].map((a) => '<option value="' + escape(a) + '"></option>').join("")}</datalist>`;
+      fields += `<div class="form-pair">
+      <label class="form-field">Default currency<select id="statement-currency" class="select-field"><option>MYR</option><option ${importDraft.currency === "SGD" ? "selected" : ""}>SGD</option></select></label>
+      <label class="form-field">SGD → MYR override<input class="field-input" type="number" min="0.000001" max="19.999999" step="any" id="fx-rate" value="${escape(importDraft.rate)}" placeholder="Daily ECB rates"></label></div>
+      <details><summary class="form-hint">How conversion works</summary><p class="form-hint">Explicit currencies and converted statement amounts take priority. SGD uses a unique confirmed CIMB rate for that day, then the latest ECB rate on or before each date (up to 7 days earlier). A manual rate applies to the whole file.</p></details>
+      <label class="form-field">Check total debits (optional)<input class="field-input" type="number" min="0" step="0.01" id="expected-debits" placeholder="Statement total in original currency" value="${escape(importDraft.expected)}"></label>`;
       if (pdf?.shortYears) {
         fields +=
           '<label class="form-field">Short dates<select class="select-field" id="import-date-order"><option value="dmy">Day first (DD/MM/YY)</option><option value="ymd">Year first (YY/MM/DD)</option><option value="statement">Use statement month to infer the year</option></select></label>';
@@ -309,6 +341,9 @@ export function mountImport(root, state, saveState, onComplete, files) {
           '</div><div class="form-pair">' +
           mappingField("debit", "Debit") +
           mappingField("credit", "Credit") +
+          '</div><div class="form-pair">' +
+          mappingField("currency", "Currency") +
+          mappingField("account", "Account") +
           "</div>" +
           '<label class="form-field">Date format<select class="select-field" id="import-date-order"><option value="dmy">DD/MM/YYYY</option>' +
           '<option value="mdy">MM/DD/YYYY</option><option value="ymd">YY/MM/DD</option></select></label></div></details>';
@@ -349,42 +384,86 @@ export function mountImport(root, state, saveState, onComplete, files) {
       if (!importReady(item)) continue;
       const source = sourceName(item);
       const options = {
+        review: true,
+        cimb,
+        edits: item.edits,
+        rates,
+        rate: item.rate,
+        currency: item.currency,
         columns: item.columns,
         order: item.order,
         sign: defaultSign(item),
         account:
           item.account ||
-          (item.table.columns.account < 0 ? statementAccount(item) : ""),
+          (item.columns.account < 0 ? statementAccount(item) : ""),
         fallbackAccount:
           statementAccount(item) ||
           (source === "Bank account" ? "Bank statement" : source),
         source,
       };
-      const { entries: extracted, issues } = Ledger.importEntries(
+      const report = Ledger.importEntries(
         item.table,
         options,
         seen,
         state.rules,
       );
-      issues.invalid += item.pdf?.unreadable || 0;
-      imports.push({
-        item,
-        issues,
-        start: entries.length,
-        count: extracted.length,
-      });
-      for (const entry of extracted) {
+      report.issues.invalid += item.pdf?.unreadable || 0;
+      for (const year of report.missingYears)
+        if (!item.rate) void loadRates(year);
+      const current = { ...report, item, start: entries.length, count: 0 };
+      imports.push(current);
+      for (const entry of report.entries) {
+        if (entry.excluded) continue;
+        entry.importId = item.importId;
+        current.count++;
         entries.push(entry);
         seen.push(entry);
       }
     }
     const matched = Ledger.matchWalletFunding(entries, state.entries);
+    for (const report of imports) {
+      const { item, start, count } = report;
+      const active = matched.slice(start, start + count);
+      const indexed = new Map(active.map((e) => [e.rowIndex, e]));
+      report.rows = report.entries.map((e) => indexed.get(e.rowIndex) || e);
+      for (const entry of report.rows) {
+        const edit = item.edits.get(entry.rowIndex);
+        if (edit?.category) {
+          entry.category = edit.category;
+          entry.type =
+            edit.category === "Income"
+              ? "income"
+              : edit.category === "Transfers"
+                ? "transfer"
+                : "expense";
+          entry.categoryReviewed = true;
+          if (entry.type !== "transfer") entry.direction = entry.type;
+        }
+      }
+      report.difference =
+        item.expected === ""
+          ? null
+          : Math.round(Number(item.expected) * 100) - report.debits;
+    }
+    const blocked = imports.some(
+      (r) =>
+        r.issues.missingRates ||
+        (r.item.rate && !(+r.item.rate > 0 && +r.item.rate < 20)),
+    );
+    const mismatch = imports.some(
+      (r) =>
+        r.difference !== null &&
+        (r.difference !== 0 ||
+          r.currencies.length !== 1 ||
+          r.issues.invalid ||
+          r.issues.foreign),
+    );
     const years = [
       ...new Set(matched.map((entry) => entry.date.slice(0, 4))),
     ].sort();
     const now = Number(Ledger.localToday().slice(0, 4));
     const unusual = years.filter((year) => +year < now - 10 || +year > now);
-    return { entries: matched, imports, years, unusual };
+    return { entries: matched, imports, years, unusual, blocked, mismatch };
   }
 
   function showImportResult() {
@@ -405,6 +484,20 @@ export function mountImport(root, state, saveState, onComplete, files) {
     const batch = calculateBatch();
     const current = batch.imports.find((record) => record.item === importDraft);
     const total = batch.entries.length;
+    for (const [index, item] of importBatch.entries()) {
+      const rec = batch.imports.find((r) => r.item === item);
+      $("#review-file").options[index].textContent =
+        item.name +
+        (item.error
+          ? " · unavailable"
+          : !rec
+            ? " · setup needed"
+            : rec.issues.missingRates
+              ? " · check FX"
+              : rec.difference
+                ? " · check total"
+                : " · " + rec.count + " new");
+    }
     const skipped = importBatch.length - batch.imports.length;
     const uncategorized = batch.entries.filter(
       (entry) => entry.type === "expense" && entry.category === "Other",
@@ -422,6 +515,14 @@ export function mountImport(root, state, saveState, onComplete, files) {
       " ready</strong><span>" +
       [
         batch.years.length ? "Years " + batch.years.join(", ") : "",
+        batch.entries.some((e) => e.type === "expense")
+          ? money(
+              batch.entries.reduce(
+                (n, e) => (e.type === "expense" ? n + e.cents : n),
+                0,
+              ),
+            ) + " expenses"
+          : "",
         income ? money(income) + " income" : "",
         transfers ? plural(transfers, "transfer") : "",
         uncategorized ? plural(uncategorized, "uncategorised purchase") : "",
@@ -438,7 +539,23 @@ export function mountImport(root, state, saveState, onComplete, files) {
           ") against my statements.</label>",
       );
     }
-    confirm.disabled = !total || !!batch.unusual.length;
+    if (batch.blocked)
+      $("#import-batch-summary").insertAdjacentHTML(
+        "beforeend",
+        '<p class="error-text">' +
+          (loading.size
+            ? "Loading historical rates…"
+            : "SGD conversion incomplete. Check the dates or enter a valid bank rate for each affected file.") +
+          "</p>",
+      );
+    if (batch.mismatch)
+      $("#import-batch-summary").insertAdjacentHTML(
+        "beforeend",
+        '<label class="check-field"><input type="checkbox" id="check-total">I reviewed the unmatched statement totals.</label>',
+      );
+    confirm.dataset.ready = total && !batch.blocked ? "yes" : "no";
+    confirm.disabled =
+      !total || batch.blocked || batch.mismatch || !!batch.unusual.length;
     confirm.textContent = total
       ? "Import " + plural(total, "transaction")
       : "Import";
@@ -458,6 +575,12 @@ export function mountImport(root, state, saveState, onComplete, files) {
     );
     const issues = current.issues;
     const warnings = [];
+    if (issues.excluded)
+      warnings.push(plural(issues.excluded, "row") + " excluded");
+    if (issues.missingRates)
+      warnings.push(
+        plural(issues.missingRates, "SGD row") + " awaiting conversion",
+      );
     if (issues.duplicates)
       warnings.push(plural(issues.duplicates, "duplicate") + " skipped");
     if (issues.foreign)
@@ -481,40 +604,69 @@ export function mountImport(root, state, saveState, onComplete, files) {
       (received ? " · " + money(received) + " in income" : "") +
       (warnings.length ? "<br>" + warnings.join(" · ") : "") +
       "</p>" +
-      (entries.length
-        ? '<div class="preview-table"><table><thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th>Amount</th></tr></thead><tbody>' +
-          entries
-            .slice(0, 6)
-            .map(
-              (entry) =>
-                "<tr><td>" +
-                formatDate(entry.date) +
-                " " +
-                entry.date.slice(0, 4) +
-                "</td><td>" +
-                escape(entry.merchant) +
-                '</td><td><span class="preview-category">' +
-                categoryArt(entry.category) +
-                escape(
-                  entry.type === "income"
-                    ? Ledger.incomeSource(entry)
-                    : entry.category,
-                ) +
-                "</span></td><td>" +
-                (entry.type === "income"
-                  ? "+"
-                  : entry.type === "expense"
-                    ? "−"
-                    : "") +
-                money(entry.cents) +
-                "</td></tr>",
-            )
-            .join("") +
-          "</tbody></table></div>"
+      reviewRows(current);
+  }
+
+  function categoryOptions(category) {
+    return [...new Set([...Ledger.categories, ...(category ? [category] : [])])]
+      .map(
+        (c) =>
+          `<option ${category === c ? "selected" : ""}>${escape(c)}</option>`,
+      )
+      .join("");
+  }
+  function reviewRows(report) {
+    const { rows, item, skipped, difference, currencies, issues } = report;
+    const pages = Math.ceil(rows.length / 20);
+    item.page = Math.max(0, Math.min(item.page, pages - 1));
+    const currency = currencies.length === 1 ? escape(currencies[0]) : "";
+    const check = currency
+      ? `<small>Parsed debits ${currency} ${(report.debits / 100).toFixed(2)} · Credits ${currency} ${(report.credits / 100).toFixed(2)} before exclusions and duplicate removal</small>`
+      : "";
+    const status =
+      difference === null
+        ? ""
+        : !currency || issues.invalid || issues.foreign
+          ? "Cannot reconcile mixed currencies or skipped rows."
+          : difference === 0
+            ? "Statement debits match."
+            : "Debit difference " +
+              currency +
+              " " +
+              (difference / 100).toFixed(2);
+    const skippedRows = skipped.length
+      ? `<details><summary>Skipped rows (${skipped.length})</summary>${skipped.map(([n, reason]) => `<p class="form-hint">Row ${n + 1} · ${reason} · ${escape(item.table.rows[n][item.columns.date])}</p>`).join("")}</details>`
+      : "";
+    const controls = rows.length
+      ? `<div class="review-tools"><label class="check-field"><input type="checkbox" id="select-review" ${rows.every((r) => item.selected.has(r.rowIndex)) ? "checked" : ""}>All pages</label>
+    <select class="select-field" id="bulk-category" aria-label="Bulk category"><option value="">Category</option>${categoryOptions()}</select>
+    <input class="field-input" id="bulk-year" aria-label="Bulk year" type="number" placeholder="Year" min="1900" max="2200">
+    <button class="button button-outline" data-action="bulk-edit">Apply (${item.selected.size})</button></div>`
+      : "";
+    return (
+      check +
+      `<strong>${status}</strong>` +
+      skippedRows +
+      (item.edits.size
+        ? '<button class="button button-text" data-action="reset-edits">Reset row edits for this file</button>'
         : "") +
-      (entries.length > 6
-        ? '<p class="form-hint">Showing the first six transactions in this file.</p>'
-        : "");
+      controls +
+      rows
+        .slice(item.page * 20, item.page * 20 + 20)
+        .map((e) => {
+          const i = e.rowIndex;
+          return `<article class="review-entry">
+      <label class="check-field"><input type="checkbox" data-pick="${i}" ${item.selected.has(i) ? "checked" : ""}><b>${escape(e.merchant)}</b> <strong>${e.type === "income" ? "+" : e.type === "expense" ? "−" : ""}${money(e.cents)}</strong></label>
+      ${e.sgd ? `<small>SGD ${(e.sgd / 100).toFixed(2)} × ${Number(e.rate.toFixed(6))} · ${e.rateSource} ${e.rateDate}</small>` : ""}
+      <div class="form-pair"><input type="date" class="field-input" data-date="${i}" aria-label="Transaction date" value="${e.date}">
+      <select class="select-field" aria-label="Category" data-cat="${i}">${categoryOptions(e.category)}</select></div>
+      <label class="check-field"><input type="checkbox" data-exclude="${i}" ${e.excluded ? "checked" : ""}>Exclude from import</label></article>`;
+        })
+        .join("") +
+      (pages > 1
+        ? `<div class="review-pages"><button class="button button-outline" data-action="prev" ${item.page ? "" : "disabled"}>Previous</button>${item.page + 1} / ${pages}<button class="button button-outline" data-action="next" ${item.page + 1 === pages ? "disabled" : ""}>Next</button></div>`
+        : "")
+    );
   }
 
   async function commitImport() {
@@ -526,24 +678,43 @@ export function mountImport(root, state, saveState, onComplete, files) {
     $("#import-body").inert = true;
     try {
       if (!dialog.open) return;
-      const { entries, imports, unusual } = calculateBatch();
+      const { entries, imports, unusual, blocked, mismatch } = calculateBatch();
+      if (blocked || (mismatch && !$("#check-total")?.checked)) return;
       if (unusual.length && !$("#check-years")?.checked) return;
       if (!entries.length) {
         showImportResult();
         return;
       }
+      const batchId = makeId();
       await saveState({
         ...state,
         started: true,
         entries: [
           ...state.entries,
-          ...entries.map((entry) => ({ ...entry, id: makeId() })),
+          ...entries.map(({ rowIndex, ...entry }) => ({
+            ...entry,
+            id: makeId(),
+          })),
         ],
         history: [
           ...imports
             .filter((record) => record.count)
             .map((record) => ({
               name: record.item.name,
+              batchId,
+              importId: record.item.importId,
+              digest: record.item.digest,
+              partial: !!(
+                record.issues.excluded ||
+                record.issues.invalid ||
+                record.issues.foreign ||
+                record.issues.duplicates
+              ),
+              issues: record.issues,
+              difference: record.difference,
+              debits: record.debits,
+              credits: record.credits,
+              currencies: record.currencies,
               source: sourceName(record.item),
               date: Ledger.localToday(),
               count: record.count,
@@ -579,6 +750,50 @@ export function mountImport(root, state, saveState, onComplete, files) {
     if (close) return writing ? undefined : root.close();
     const button = event.target.closest("[data-action]");
     switch (button?.dataset.action) {
+      case "reset-edits":
+        if (
+          window.confirm(
+            "Reset date, category and exclusion edits in this file?",
+          )
+        ) {
+          importDraft.edits.clear();
+          importDraft.selected.clear();
+          showImportResult();
+        }
+        break;
+      case "prev":
+      case "next":
+        importDraft.page += button.dataset.action === "prev" ? -1 : 1;
+        showImportResult();
+        $(".review-tools").scrollIntoView({ block: "start" });
+        break;
+      case "bulk-edit": {
+        const category = $("#bulk-category").value,
+          year = $("#bulk-year").value;
+        const rows = calculateBatch()
+          .imports.find((x) => x.item === importDraft)
+          .rows.filter((e) => importDraft.selected.has(e.rowIndex));
+        if (!rows.length || (!category && !year))
+          return updateImportError("Select rows and a category or year.");
+        if (
+          year &&
+          rows.some(
+            (e) =>
+              !/^\d{4}$/.test(year) || !Ledger.readDate(year + e.date.slice(4)),
+          )
+        )
+          return updateImportError("Invalid year for selected dates.");
+        for (const e of rows)
+          importDraft.edits.set(e.rowIndex, {
+            ...importDraft.edits.get(e.rowIndex),
+            ...(category ? { category } : {}),
+            ...(year ? { date: year + e.date.slice(4) } : {}),
+          });
+        importDraft.selected.clear();
+        updateImportError("");
+        showImportResult();
+        break;
+      }
       case "choose-file":
         if (!writing) $("#import-file").click();
         break;
@@ -597,8 +812,53 @@ export function mountImport(root, state, saveState, onComplete, files) {
 
   root.addEventListener("change", (event) => {
     const target = event.target;
-    if (target.id === "check-years")
-      $("#confirm-import").disabled = !target.checked;
+    if (["check-years", "check-total"].includes(target.id)) {
+      const btn = $("#confirm-import");
+      btn.disabled =
+        btn.dataset.ready !== "yes" ||
+        !!$("#import-batch-summary input:not(:checked)");
+    }
+    const draft = importDraft;
+    if (target.id === "select-review") {
+      const rows = calculateBatch().imports.find((x) => x.item === draft).rows;
+      draft.selected = new Set(
+        target.checked ? rows.map((e) => e.rowIndex) : [],
+      );
+      showImportResult();
+    }
+    if (target.dataset.pick !== undefined) {
+      const i = +target.dataset.pick;
+      if (target.checked) draft.selected.add(i);
+      else draft.selected.delete(i);
+      $('[data-action="bulk-edit"]').textContent =
+        "Apply (" + draft.selected.size + ")";
+      $("#select-review").checked = false;
+    }
+    for (const [key, field] of [
+      ["cat", "category"],
+      ["date", "date"],
+      ["exclude", "exclude"],
+    ]) {
+      if (target.dataset[key] === undefined) continue;
+      const i = +target.dataset[key];
+      draft.edits.set(i, {
+        ...draft.edits.get(i),
+        [field]: key === "exclude" ? target.checked : target.value,
+      });
+      showImportResult();
+    }
+    if (target.id === "statement-currency") {
+      draft.currency = target.value;
+      showImportResult();
+    }
+    if (target.id === "fx-rate") {
+      draft.rate = target.value;
+      showImportResult();
+    }
+    if (target.id === "expected-debits") {
+      draft.expected = target.value;
+      showImportResult();
+    }
     if (target.id === "import-file") selectFiles(target.files);
     if (target.id === "review-file") {
       importDraft = importBatch[Number(target.value)];
@@ -634,6 +894,13 @@ export function mountImport(root, state, saveState, onComplete, files) {
   root.addEventListener("input", (event) => {
     if (event.target.id === "import-account") {
       importDraft.account = event.target.value.trim();
+      const wallet = state.accounts?.find(
+        (a) => a.name === importDraft.account,
+      );
+      if (wallet) {
+        importDraft.currency = wallet.currency;
+        $("#statement-currency").value = wallet.currency;
+      }
       showImportResult();
     }
   });

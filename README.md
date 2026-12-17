@@ -24,6 +24,14 @@ The registration migration enforces consent on every new Supabase Auth user inse
 
 The browser reads the files and sends the ledger, merchant rules and import history to Supabase. PDF passwords stay in the browser. Telegram receives any files you send through its bot. Use the direct upload option if you prefer to keep PDFs off Telegram.
 
+## Import review, accounts and planning
+
+- Review all pages and choose rows to change their year or category. Check the optional debit total against the file in its statement currency. This compares extracted debits before removing repeated or excluded rows. It cannot certify that a PDF was read perfectly.
+- Expand a new file in **Imports → Import history** to undo the file or its multi-file batch. This also removes later edits to those entries. Unaffected accounts, rules, goals and budgets remain. Legacy history has no reliable row IDs. Gaps between populated months are suggestions only.
+- Use distinct account labels such as CIMB Singapore and CIMB Malaysia. Check each currency before saving. In **Accounts** enter optional balances, limits and due dates. Estimates depend on complete imported activity. Confirm your own transfers before excluding both entries from spending and income.
+- SGD amounts retain original cents. Priority is the statement's MYR equivalent, a manual file rate, a unique confirmed CIMB rate on the SGD transaction date, then the last available ECB rate within seven days. The authenticated Worker requests annual SGD/MYR rates from [Frankfurter](https://frankfurter.dev/) without sending transaction records. You can reprice existing same-day ECB records explicitly. An effective rate can reflect fees or spread. Keep separate fee rows as expenses. Unlinking does not reverse previously applied conversions.
+- **Plan** provides monthly spending limits, optional rollover, recurring payment estimates and savings targets. These are in-app indicators based on imported transactions and manually updated goal balances. They do not initiate transfers or send notifications. Overview’s amount mask is for on-screen discretion only.
+
 ## Review monthly cash flow
 
 **Overview** shows recorded income minus expenses for the selected month. Transfers are excluded. This figure covers the transactions in your ledger and may differ from your bank balance. Credits such as refunds and cashback count as incoming money under **Refunds**. Select **Income** above the chart to see daily receipts and sources.
@@ -116,7 +124,7 @@ npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
 npx wrangler secret put TELEGRAM_ENCRYPTION_KEY
 ```
 
-Visit `/signup`, create an account, and open the confirmation email. Check **Account** for the signed-in address. You can sign out there and sign back in at `/login`.
+Visit `/signup`, create an account, and open the confirmation email. Check **Security** for the signed-in address. You can sign out there and sign back in at `/login`.
 
 ### 3. Telegram
 

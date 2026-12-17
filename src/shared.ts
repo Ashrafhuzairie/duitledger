@@ -11,6 +11,14 @@ export type Entry = {
   incomeSource?: string;
   manual?: boolean;
   categoryReviewed?: boolean;
+  importId?: string;
+  source?: string;
+  sgd?: number;
+  rate?: number;
+  rateDate?: string;
+  rateSource?: string;
+  direction?: string;
+  link?: { id: string; type: Entry["type"]; category: string };
 };
 export type LedgerData = {
   started: boolean;
@@ -21,8 +29,44 @@ export type LedgerData = {
     date: string;
     count: number;
     telegramId?: string;
+    batchId?: string;
+    importId?: string;
+    debits?: number;
+    credits?: number;
+    currencies?: string[];
+    issues?: Record<string, number>;
+    difference?: number | null;
   }[];
   rules: Record<string, string>;
+  accounts?: Wallet[];
+  budgets?: Budget[];
+  goals?: Goal[];
+  recurring?: Record<string, string>;
+};
+export type Wallet = {
+  name: string;
+  kind: string;
+  currency: string;
+  opening?: number;
+  closing?: number;
+  limit?: number;
+  due?: string;
+};
+export type Budget = {
+  id: string;
+  category: string;
+  day: number;
+  limit: number;
+  rollover: boolean;
+  since: string;
+};
+export type Goal = {
+  id: string;
+  name: string;
+  target: number;
+  saved: number;
+  deadline: string;
+  monthly: number;
 };
 export type Save = (data: LedgerData) => Promise<void>;
 export type Statement = {
@@ -129,6 +173,11 @@ export const thisMonth = today.slice(0, 7);
 export const pageDetails = {
   overview: ["Overview", "Cash flow across your accounts"],
   transactions: ["Transactions", "Review income, expenses and transfers"],
+  wallets: ["Accounts", "Balances, cards and transfers"],
+  plan: ["Planning", "Budgets, recurring bills and savings goals"],
   imports: ["Imports", "Bring your statements into one ledger"],
-  account: ["Security & Privacy", "Manage your sign-in and protect your ledger"],
+  account: [
+    "Security & Privacy",
+    "Manage your sign-in and protect your ledger",
+  ],
 };

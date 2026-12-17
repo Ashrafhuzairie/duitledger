@@ -1,3 +1,8 @@
+import { History } from "./History";
+import { Wallets } from "./Wallets";
+import { Planning } from "./Planning";
+import { Insights, type Drill } from "./Insights";
+import "./finance.css";
 import Ledger from "./ledger";
 import { PeriodPicker } from "./PeriodPicker";
 import { Guide } from "./Guide";
@@ -15,8 +20,6 @@ import {
   pageDetails,
   thisMonth,
   today,
-  formatDate,
-  plural,
 } from "./shared";
 
 function currentPage() {
@@ -30,6 +33,13 @@ export default function Dashboard({ state, save, email }: Props) {
   const [page, setPage] = useState(currentPage),
     [period, setPeriod] = useState(() => Ledger.calendarPeriod(thisMonth)),
     { theme } = useTheme();
+  const [hidden, hide] = useState(false);
+  const [filters, setFilters] = useState<Drill>({});
+  const drill = (d: Drill) => {
+    setFilters(d);
+    if (d.date) setPeriod({ mode: "Custom", start: d.date, end: d.date });
+    location.hash = "transactions";
+  };
   const [adding, setAdding] = useState(false);
   const [files, setFiles] = useState<Statement[]>(),
     [message, toast] = useState("");
@@ -37,6 +47,7 @@ export default function Dashboard({ state, save, email }: Props) {
   useEffect(() => {
     const change = () => {
       if (location.hash !== "#main") {
+        if (currentPage() !== "transactions") setFilters({});
         setPage(currentPage());
         window.scrollTo(0, 0);
       }
@@ -69,7 +80,7 @@ export default function Dashboard({ state, save, email }: Props) {
         Skip to content
       </a>
       <div className="app-wash" aria-hidden="true"></div>
-      <div className="layout">
+      <div className={"layout" + (hidden && monthly ? " mask-money" : "")}>
         <aside className="sidebar">
           <a
             className="brand"
@@ -107,6 +118,22 @@ export default function Dashboard({ state, save, email }: Props) {
               <span>Transactions</span>
             </a>
             <a
+              href="#wallets"
+              data-page="wallets"
+              aria-current={page === "wallets" ? "page" : undefined}
+            >
+              <Icon name="bank" />
+              <span>Accounts</span>
+            </a>
+            <a
+              href="#plan"
+              data-page="plan"
+              aria-current={page === "plan" ? "page" : undefined}
+            >
+              <Icon name="banknote" />
+              <span>Plan</span>
+            </a>
+            <a
               href="#imports"
               data-page="imports"
               aria-current={page === "imports" ? "page" : undefined}
@@ -124,7 +151,7 @@ export default function Dashboard({ state, save, email }: Props) {
               <i className="icon" aria-hidden="true">
                 &#xe308;
               </i>
-              <span>Account</span>
+              <span>Security</span>
             </a>
           </nav>
           <Guide />
@@ -146,6 +173,15 @@ export default function Dashboard({ state, save, email }: Props) {
               <div>
                 <h1 id="page-title">{title}</h1>
                 <p id="page-description">{description}</p>
+                {monthly && !welcome && (
+                  <button
+                    className="mask-toggle"
+                    onClick={() => hide(!hidden)}
+                    aria-pressed={hidden}
+                  >
+                    {hidden ? "Show amounts" : "Hide amounts"}
+                  </button>
+                )}
               </div>
               <div className="header-actions">
                 <div className="header-controls">
@@ -153,7 +189,10 @@ export default function Dashboard({ state, save, email }: Props) {
                     <PeriodPicker
                       period={period}
                       options={options}
-                      apply={setPeriod}
+                      apply={(p) => {
+                        setFilters({});
+                        setPeriod(p);
+                      }}
                       entries={state.entries}
                     />
                   )}
@@ -182,12 +221,17 @@ export default function Dashboard({ state, save, email }: Props) {
                   add={() => setAdding(true)}
                   state={state}
                   period={period}
+                  drill={drill}
                   theme={theme}
                 />
               )}
+              {page === "overview" && !welcome && (
+                <Insights state={state} period={period} drill={drill} />
+              )}
               {monthly && (
                 <Transactions
-                  key={page + periodKey}
+                  initial={page === "transactions" ? filters : {}}
+                  key={page + periodKey + JSON.stringify(filters)}
                   state={state}
                   save={save}
                   period={period}
@@ -198,8 +242,31 @@ export default function Dashboard({ state, save, email }: Props) {
                   toast={toast}
                 />
               )}
+              {page === "wallets" && (
+                <Wallets
+                  state={state}
+                  save={save}
+                  view={(account) => {
+                    const dates = state.entries
+                      .filter((e) => e.account === account)
+                      .map((e) => e.date)
+                      .sort();
+                    if (dates.length)
+                      setPeriod({
+                        mode: "Custom",
+                        start: dates[0],
+                        end: dates.at(-1)!,
+                      });
+                    drill({ account });
+                  }}
+                />
+              )}
+              {page === "plan" && <Planning state={state} save={save} />}
               {page === "imports" && (
-                <Imports state={state} review={setFiles} />
+                <>
+                  <Imports state={state} review={setFiles} />
+                  <History state={state} save={save} />
+                </>
               )}
               {page === "account" && <Security email={email} />}
             </div>
@@ -344,35 +411,6 @@ function Imports({
       >
         <div ref={ref} />
         <Guide initial="telegram" />
-      </section>
-      <section className="panel import-history">
-        <div className="panel-heading">
-          <div>
-            <h2>Import history</h2>
-          </div>
-        </div>
-        {state.history.length ? (
-          <ul>
-            {state.history.map((b, i) => (
-              <li key={i} className="history-row">
-                <div>
-                  <span className="import-icon">
-                    <Icon name="file" />
-                  </span>
-                  <div>
-                    <strong>{b.name}</strong>
-                    <small>
-                      {b.source} · {formatDate(b.date)}
-                    </small>
-                  </div>
-                </div>
-                <span>{plural(b.count, "transaction")}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>Your completed imports will appear here.</p>
-        )}
       </section>
     </>
   );
