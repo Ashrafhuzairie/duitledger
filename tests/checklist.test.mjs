@@ -56,3 +56,44 @@ test("partial imports need review and marks apply only to matching monthly evide
   assert.equal(statementChecklist(s, "2026-02")[1].status, "Not due");
   assert.equal(statementChecklist(s, "2026-03")[1].status, "Pending");
 });
+test("personal order, aliases, hidden accounts and tracking dates preserve statement evidence", () => {
+  const s = {
+    ...state,
+    checklist: {
+      items: [
+        {
+          account: "Custom",
+          label: "Wallet",
+          enabled: true,
+          start: "2026-03",
+          end: "2026-03",
+        },
+        { account: "Maybank card", label: "Travel", enabled: true, closing: 2 },
+        { account: "Maybank", label: "Maybank", enabled: false },
+      ],
+      removed: ["CIMB"],
+    },
+  };
+  const before = structuredClone(s);
+  assert.deepEqual(
+    statementChecklist(s, "2026-03").map((r) => [r.name, r.count]),
+    [
+      ["Wallet", 0],
+      ["Travel", 2],
+    ],
+  );
+  assert.equal(statementChecklist(s, "2026-04").length, 1);
+  assert.deepEqual(s, before);
+});
+test("closing day rolls late December activity into January", () => {
+  const s = {
+    entries: [{ account: "Card", date: "2025-12-26" }],
+    history: [],
+    checklist: {
+      items: [{ account: "Card", label: "Trip", enabled: true, closing: 25 }],
+      removed: [],
+    },
+  };
+  assert.equal(statementChecklist(s, "2026-01")[0].count, 1);
+  assert.equal(statementChecklist(s, "2025-12")[0].count, 0);
+});

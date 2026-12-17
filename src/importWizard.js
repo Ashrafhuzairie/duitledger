@@ -311,7 +311,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
         '" value="' +
         escape(importDraft.account) +
         '"></label></div>';
-      fields += `<datalist id="wallet-options">${[...new Set([...(state.accounts || []).map((a) => a.name), ...state.entries.map((e) => e.account)])].map((a) => '<option value="' + escape(a) + '"></option>').join("")}</datalist>`;
+      fields += `<datalist id="wallet-options">${[...new Set([...(state.accounts || []).map((a) => a.name), ...(state.checklist?.items || []).filter((i) => i.enabled).map((i) => i.account), ...state.entries.map((e) => e.account)])].map((a) => '<option value="' + escape(a) + '"></option>').join("")}</datalist>`;
       fields += `<div class="form-pair">
       <label class="form-field">Default currency<select id="statement-currency" class="select-field"><option>MYR</option><option ${importDraft.currency === "SGD" ? "selected" : ""}>SGD</option></select></label>
       <label class="form-field">SGD → MYR override<input class="field-input" type="number" min="0.000001" max="19.999999" step="any" id="fx-rate" value="${escape(importDraft.rate)}" placeholder="Daily ECB rates"></label></div>

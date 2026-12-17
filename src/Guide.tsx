@@ -44,10 +44,12 @@ const topics = {
         "Which statements have I imported?",
         <>
           Open <b>Imports → Statement checklist</b> and select a month. Expand
-          an account for file details. Add missing accounts in <b>Accounts</b>{" "}
-          and use separate labels for cards and savings. Choose the billing
-          month when importing a card statement. Verify older or partial imports
-          against your statement.
+          an account for file details. Select <b>Edit checklist</b> to add,
+          reorder, pause or remove accounts. Renaming changes the display only.
+          Use the original account label on imports. Closing day groups later
+          transactions into the next month when no billing month is provided.
+          Choose the billing month when importing a card statement. Verify older
+          or partial imports against your statement.
         </>,
       ],
       [

@@ -20,7 +20,16 @@ export type Entry = {
   direction?: string;
   link?: { id: string; type: Entry["type"]; category: string };
 };
+export type ChecklistItem = {
+  account: string;
+  label: string;
+  enabled: boolean;
+  closing?: number;
+  start?: string;
+  end?: string;
+};
 export type LedgerData = {
+  checklist?: { items: ChecklistItem[]; removed: string[] };
   started: boolean;
   entries: Entry[];
   history: {

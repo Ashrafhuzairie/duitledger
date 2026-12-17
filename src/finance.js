@@ -219,6 +219,26 @@ export function cimbRates(entries) {
   return result;
 }
 
+/** @param {import("./shared").LedgerData} state
+ * @returns {import("./shared").ChecklistItem[]} */
+export function checklistItems(state) {
+  const cash = new Set(
+    (state.accounts || []).filter((a) => a.kind === "Cash").map((a) => a.name),
+  );
+  const items = (state.checklist?.items || []).slice();
+  const known = new Set([
+    ...items.map((i) => i.account),
+    ...(state.checklist?.removed || []),
+  ]);
+  const names = new Set((state.accounts || []).map((a) => a.name));
+  for (const e of state.entries) if (!e.manual) names.add(e.account);
+  for (const account of [...names].sort((a, b) => a.localeCompare(b))) {
+    if (!cash.has(account) && !known.has(account))
+      items.push({ account, label: account, enabled: true });
+  }
+  return items;
+}
+
 // Statement dates identify the billing cycle even if a card spans two months.
 // For older imports use transaction dates, never the file upload date.
 /** @param {import("./shared").LedgerData} state
@@ -227,18 +247,24 @@ export function statementChecklist(state, month) {
   const files = new Map(
     state.history.filter((f) => f.importId).map((f) => [f.importId, f]),
   );
-  const names = new Set(
-    (state.accounts || []).filter((a) => a.kind !== "Cash").map((a) => a.name),
+  const items = checklistItems(state).filter(
+    (item) =>
+      item.enabled &&
+      (!item.start || month >= item.start) &&
+      (!item.end || month <= item.end),
   );
-  const cash = new Set(
-    (state.accounts || []).filter((a) => a.kind === "Cash").map((a) => a.name),
-  );
+  const tracked = new Map(items.map((item) => [item.account, item]));
   const activity = new Map();
   for (const entry of state.entries) {
-    if (entry.manual || cash.has(entry.account)) continue;
-    names.add(entry.account);
+    const item = tracked.get(entry.account);
+    if (entry.manual || !item) continue;
     const file = entry.importId ? files.get(entry.importId) : undefined;
-    if ((file?.statementMonth || entry.date.slice(0, 7)) !== month) continue;
+    const cycleMonth =
+      file?.statementMonth ||
+      (item.closing && +entry.date.slice(8) > item.closing
+        ? shiftMonth(entry.date, 1).slice(0, 7)
+        : entry.date.slice(0, 7));
+    if (cycleMonth !== month) continue;
     if (!activity.has(entry.account))
       activity.set(entry.account, { count: 0, legacy: 0, files: new Set() });
     const row = activity.get(entry.account);
@@ -246,44 +272,53 @@ export function statementChecklist(state, month) {
     if (file) row.files.add(file);
     else row.legacy++;
   }
-  return [...names]
-    .sort((a, b) => a.localeCompare(b))
-    .map((name) => {
-      const row = activity.get(name);
-      /** @type {import("./shared").LedgerData["history"]} */
-      const sources = row ? [...row.files] : [];
-      const review =
-        !!row?.legacy ||
-        sources.some(
-          (f) =>
-            f.partial ||
-            f.difference ||
-            Object.values(f.issues || {}).some((n) => n > 0),
-        );
-      const key = JSON.stringify([month, name]);
-      const signature = JSON.stringify([
-        row?.count || 0,
-        ...sources.map((f) => f.importId).sort(),
-      ]);
-      const marked = state.statementChecks?.[key] === signature;
-      const status = marked
-        ? row
-          ? "Verified"
-          : "Not due"
-        : !row
-          ? "Pending"
-          : review
-            ? "Review"
-            : "Imported";
-      return {
-        name,
-        key,
-        signature,
-        status,
-        marked,
-        count: Number(row?.count || 0),
-        legacy: Number(row?.legacy || 0),
-        sources,
-      };
-    });
+  return items.map(({ account: name, label, closing }) => {
+    const row = activity.get(name);
+    /** @type {import("./shared").LedgerData["history"]} */
+    const sources = row ? [...row.files] : [];
+    const review =
+      !!row?.legacy ||
+      sources.some(
+        (f) =>
+          f.partial ||
+          f.difference ||
+          Object.values(f.issues || {}).some((n) => n > 0),
+      );
+    const key = JSON.stringify([month, name]);
+    const signature = JSON.stringify([
+      row?.count || 0,
+      ...sources.map((f) => f.importId).sort(),
+    ]);
+    const marked = state.statementChecks?.[key] === signature;
+    const status = marked
+      ? row
+        ? "Verified"
+        : "Not due"
+      : !row
+        ? "Pending"
+        : review
+          ? "Review"
+          : "Imported";
+    return {
+      name: label,
+      account: name,
+      closingDate: closing
+        ? month +
+          "-" +
+          String(
+            Math.min(
+              closing,
+              Number(Ledger.calendarPeriod(month).end.slice(-2)),
+            ),
+          ).padStart(2, "0")
+        : undefined,
+      key,
+      signature,
+      status,
+      marked,
+      count: Number(row?.count || 0),
+      legacy: Number(row?.legacy || 0),
+      sources,
+    };
+  });
 }

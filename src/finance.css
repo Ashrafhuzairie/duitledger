@@ -413,3 +413,61 @@
     padding: 5px 7px;
   }
 }
+.check-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.check-add .check-field {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 650;
+}
+.check-add input.field-input {
+  min-width: 0;
+  flex: 1;
+}
+.check-item {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  min-width: 0;
+}
+.check-item .check-add button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 5px;
+}
+.checklist-editor summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--accent-strong);
+  font-weight: 600;
+  margin: 8px 0;
+}
+.checklist-editor small {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.checklist-editor .form-field,
+.checklist-editor .field-input {
+  min-width: 0;
+  width: 100%;
+}
+.checklist-editor .error-text {
+  flex-basis: 100%;
+}
+@media (max-width: 490px) {
+  .checklist-editor .form-pair {
+    grid-template-columns: 1fr;
+  }
+  .checklist .check-head h2 {
+    font-size: 1rem;
+  }
+  .checklist .check-head .button {
+    font-size: 0.79rem;
+    padding: 8px;
+  }
+}

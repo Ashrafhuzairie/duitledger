@@ -1,3 +1,4 @@
+import { ChecklistEditor } from "./ChecklistEditor";
 import { useState } from "react";
 import { statementChecklist, shiftMonth } from "./finance";
 import { type FinanceProps, useWrite } from "./FinanceForm";
@@ -9,6 +10,7 @@ export function Checklist({
   initial,
   open,
 }: FinanceProps & { initial: string; open: () => void }) {
+  const [editing, edit] = useState(false);
   const [month, setMonth] = useState(initial);
   const { write, busy, warning } = useWrite(save);
   const rows = statementChecklist(state, month);
@@ -28,6 +30,20 @@ export function Checklist({
     >
       <div className="check-head">
         <h2 id="checklist-title">Statement checklist</h2>
+        <button
+          className="button button-outline"
+          disabled={busy}
+          onClick={() => edit(true)}
+        >
+          Edit checklist
+        </button>
+        {editing && (
+          <ChecklistEditor
+            state={state}
+            save={save}
+            close={() => edit(false)}
+          />
+        )}
         <div className="check-period">
           <button
             aria-label="Previous month"
@@ -89,6 +105,7 @@ export function Checklist({
                   </span>
                   <span>
                     {r.name}
+                    {r.closingDate && <small>Closes {r.closingDate}</small>}
                     <small>
                       {r.count
                         ? plural(r.count, "transaction") +
@@ -108,6 +125,7 @@ export function Checklist({
                   <span aria-hidden="true">⌄</span>
                 </summary>
                 <div className="check-info">
+                  {r.name !== r.account && <p>Import account · {r.account}</p>}
                   {r.sources.map((f) => (
                     <p key={f.importId}>
                       {f.name} · Uploaded {f.date}
@@ -156,13 +174,13 @@ export function Checklist({
           <small>
             Imported means a file added transactions for {months(month)}. Check
             the file for full coverage. When the statement month is unknown,
-            transaction dates are used.
+            transaction dates and your closing day are used.
           </small>
         </>
       ) : (
         <p>
-          Add a bank, card or e-wallet in Accounts or import your first
-          statement to start tracking.
+          No accounts tracked this month. Select Edit checklist to add or enable
+          a bank, card or e-wallet.
         </p>
       )}
       {warning}
