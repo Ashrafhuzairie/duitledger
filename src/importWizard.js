@@ -1,4 +1,4 @@
-import { statementLabel } from "./statementLabel";
+import { filenameMonth, statementLabel } from "./statementLabel";
 import { cimbRates } from "./finance";
 import { accountFetch } from "./utils/supabase";
 import Ledger from "./ledger";
@@ -173,6 +173,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
         " in your browser…</p>";
       $("#import-footer").innerHTML =
         '<button type="button" class="button button-outline" data-close="import-dialog">Cancel</button>';
+      const namedMonth = filenameMonth(name);
       const draft = {
         name,
         importId: makeId(),
@@ -185,7 +186,8 @@ export function mountImport(root, state, saveState, onComplete, files) {
         account: "",
         order: "dmy",
         sign: "",
-        month: "",
+        month: namedMonth,
+        monthFromName: !!namedMonth,
         size: file.size,
         telegramId: file.telegramId,
       };
@@ -219,7 +221,10 @@ export function mountImport(root, state, saveState, onComplete, files) {
         Object.assign(draft, result);
         draft.detectedAccount = result.account;
         draft.account = "";
-        draft.month = draft.pdf?.statementMonth || "";
+        if (draft.pdf?.statementMonth) {
+          draft.month = draft.pdf.statementMonth;
+          draft.monthFromName = false;
+        }
         if (draft.pdf)
           draft.table = Statements.pdfTable(draft.pdf, draft.month);
         draft.columns = { ...draft.table.columns };
@@ -529,6 +534,8 @@ export function mountImport(root, state, saveState, onComplete, files) {
       if (item === importDraft)
         $("#file-identity").textContent = [
           title,
+          item.monthFromName &&
+            "From filename · Check the statement month below",
           item.name,
           item.month && span && "Activity " + span,
         ]
@@ -756,6 +763,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
               name: record.item.name,
               batchId,
               statementMonth: record.item.month || undefined,
+              monthCleared: record.item.monthCleared || undefined,
               importId: record.item.importId,
               digest: record.item.digest,
               partial: !!(
@@ -926,7 +934,11 @@ export function mountImport(root, state, saveState, onComplete, files) {
     }
     if (target.id === "import-date-order") importDraft.order = target.value;
     if (target.id === "statement-month" || target.id === "import-date-order") {
-      if (target.id === "statement-month") importDraft.month = target.value;
+      if (target.id === "statement-month") {
+        importDraft.month = target.value;
+        importDraft.monthFromName = false;
+        importDraft.monthCleared = !target.value;
+      }
       if (importDraft.pdf)
         importDraft.table = Statements.pdfTable(
           importDraft.pdf,

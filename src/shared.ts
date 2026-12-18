@@ -39,6 +39,7 @@ export type LedgerData = {
     count: number;
     telegramId?: string;
     statementMonth?: string;
+    monthCleared?: boolean;
     partial?: boolean;
     batchId?: string;
     importId?: string;

@@ -1,4 +1,4 @@
-import { statementLabel } from "./statementLabel";
+import { filenameMonth, statementLabel } from "./statementLabel";
 import { useState } from "react";
 import { gaps, undoImport } from "./finance";
 import { type LedgerData, type Save, plural, money } from "./shared";
@@ -14,7 +14,14 @@ export function History({ state, save }: { state: LedgerData; save: Save }) {
   }
   const history = state.history.map((b) => {
     const rows = b.importId ? grouped.get(b.importId) || [] : [];
-    return { ...b, rows, ...statementLabel(b.statementMonth, rows, b.source) };
+    const hint =
+      !b.statementMonth && !b.monthCleared ? filenameMonth(b.name) : "";
+    return {
+      ...b,
+      rows,
+      hint,
+      ...statementLabel(b.statementMonth || hint, rows, b.source),
+    };
   });
   const missing = gaps(state.entries);
   async function undo(id: string, batch = false) {
@@ -75,6 +82,7 @@ export function History({ state, save }: { state: LedgerData; save: Save }) {
         <details className="batch" key={b.importId || i}>
           <summary>
             {b.title}
+            {b.hint && " · From filename"}
             <small>
               {b.name} · {plural(b.count, "transaction")} · Imported {b.date}
             </small>
