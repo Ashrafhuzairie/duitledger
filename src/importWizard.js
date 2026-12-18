@@ -40,6 +40,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
   }
   let importDraft;
   let importBatch = [];
+  let nextFileNumber = 1;
   let importSource = "auto";
   let cancelUnlock;
   let readingFile = 0;
@@ -177,6 +178,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
       const draft = {
         name,
         importId: makeId(),
+        fileNumber: nextFileNumber++,
         edits: new Map(),
         selected: new Set(),
         page: 0,
@@ -211,7 +213,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
           (incorrect) => {
             if (token !== readingFile) return Promise.resolve(null);
             return askStatementPassword(
-              importBatch.length + 1 + " · " + name,
+              draft.fileNumber + " · " + name,
               incorrect,
             );
           },
@@ -292,9 +294,9 @@ export function mountImport(root, state, saveState, onComplete, files) {
       plural(importBatch.length, "file") + " in this batch";
     const fileList = importBatch
       .map(
-        (item, index) =>
+        (item) =>
           '<option value="' +
-          index +
+          item.importId +
           '"' +
           (item === importDraft ? " selected" : "") +
           ">" +
@@ -542,8 +544,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
           .filter(Boolean)
           .join(" · ");
       $("#review-file").options[index].textContent =
-        index +
-        1 +
+        item.fileNumber +
         " · " +
         title +
         " · " +
@@ -859,13 +860,39 @@ export function mountImport(root, state, saveState, onComplete, files) {
       case "choose-file":
         if (!writing) $("#import-file").click();
         break;
-      case "remove-file":
+      case "remove-file": {
         if (writing) break;
-        importBatch = importBatch.filter((item) => item !== importDraft);
-        importDraft = importBatch[0];
+        const picker = $("#review-file");
+        const index = importBatch.findIndex(
+          (item) => item.importId === picker.value,
+        );
+        if (index < 0) {
+          updateImportError("Select the file to remove.");
+          break;
+        }
+        const [removed] = importBatch.splice(index, 1);
+        importDraft = importBatch[index] ?? importBatch.at(-1);
         if (importDraft) renderImportPreview();
         else renderImportStart();
+        const status = document.createElement("p");
+        status.className = "preview-summary";
+        status.setAttribute("role", "status");
+        status.textContent =
+          "Removed file " +
+          removed.fileNumber +
+          " · " +
+          [removed.month, removed.name].filter(Boolean).join(" · ") +
+          ". " +
+          (importBatch.length
+            ? plural(importBatch.length, "file") + " left."
+            : "No files left.");
+        $("#import-body").prepend(status);
+        (importDraft ? $("#review-file") : $("#import-source")).focus({
+          preventScroll: true,
+        });
+        status.scrollIntoView({ block: "nearest" });
         break;
+      }
       case "confirm-import":
         commitImport();
         break;
@@ -923,7 +950,11 @@ export function mountImport(root, state, saveState, onComplete, files) {
     }
     if (target.id === "import-file") selectFiles(target.files);
     if (target.id === "review-file") {
-      importDraft = importBatch[Number(target.value)];
+      const selected = importBatch.find(
+        (item) => item.importId === target.value,
+      );
+      if (!selected) return;
+      importDraft = selected;
       renderImportPreview();
       $("#review-file").focus();
     }
