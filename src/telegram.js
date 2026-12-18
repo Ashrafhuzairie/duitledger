@@ -108,14 +108,15 @@ export function mountInbox(root, imported, onReview) {
           (file) =>
             "<li><span>" +
             esc(file.name) +
-            "</span><small>" +
+            "<br><small>" +
             esc(
               new Intl.DateTimeFormat("en-MY", {
                 dateStyle: "medium",
+                timeStyle: "medium",
                 timeZone: "Asia/Kuala_Lumpur",
               }).format(new Date(file.received * 1000)),
             ) +
-            "</small></li>",
+            `</small></span><button type="button" class="button button-outline" data-telegram="remove" data-ticket="${esc(file.ticket)}" ${working ? "disabled" : ""}>Remove</button></li>`,
         )
         .join("");
       body =
@@ -248,6 +249,29 @@ export function mountInbox(root, imported, onReview) {
               result.textContent =
                 "Copied. Send it to your bot, then wait for “Linked to DuitLedger”.";
             }, manual);
+        }
+        if (action === "remove" && !view.working) {
+          const ticket = event.target.closest("[data-ticket]").dataset.ticket;
+          const file = pendingFiles(view).find((f) => f.ticket === ticket);
+          if (
+            !file ||
+            !window.confirm(
+              "Remove “" +
+                file.name +
+                "” from DuitLedger’s Telegram Inbox? The Telegram message and saved transactions will stay. Send the PDF again to add it back.",
+            )
+          )
+            return;
+          change(view, async () => {
+            const result = await request("remove", { ticket });
+            if (result.removed !== ticket)
+              throw new Error("Could not confirm removal. Refresh your inbox.");
+            view.state.files = view.state.files.filter(
+              (f) => f.ticket !== ticket,
+            );
+            view.message = file.name + " removed from Telegram Inbox.";
+          });
+          return;
         }
         if (action === "status") check();
         if (action === "sync") change(view, () => refresh(view, true));

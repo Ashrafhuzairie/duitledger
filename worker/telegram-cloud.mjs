@@ -211,12 +211,20 @@ export async function telegramRoute(request, env, user, action) {
     });
     return json(await view(env, await lookup(env, "id", connection.id)));
   }
-  if (action === "file") {
+  if (action === "file" || action === "remove") {
     const { ticket } = await body(request);
     if (typeof ticket !== "string" || !uuid.test(ticket) || !connection.telegram_user_id) {
       throw new HttpError("Statement not found.", 404);
     }
-    const [row] = await db(env, "telegram_documents", "?" + by("id", ticket) + "&" + by("connection_id", connection.id));
+    const filter = "?" + by("id", ticket) + "&" + by("connection_id", connection.id);
+    if (action === "remove") {
+      const deleted = await db(env, "telegram_documents", filter + "&select=id", {
+        method: "DELETE", prefer: "return=representation"
+      });
+      if (!deleted?.length) throw new HttpError("Statement not found. Refresh your inbox.", 404);
+      return json({ removed: ticket });
+    }
+    const [row] = await db(env, "telegram_documents", filter);
     if (!row) throw new HttpError("Statement not found.", 404);
     const token = await unseal(env, connection);
     const file = await tg(token, "getFile", { file_id: row.file_id });

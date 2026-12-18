@@ -139,7 +139,9 @@ const topics = {
         <>
           Send a PDF as a document to your bot, up to 20 MB. Select{" "}
           <b>Refresh inbox → Review</b> in DuitLedger. Check the transactions
-          and select <b>Import</b> to save.
+          and select <b>Import</b> to save. <b>Skip for now</b> keeps a PDF in
+          your inbox. To clear it, select <b>Remove</b> beside the file in
+          Telegram Inbox. Your Telegram chat and saved transactions stay intact.
         </>,
       ],
     ],

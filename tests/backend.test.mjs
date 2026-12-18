@@ -91,6 +91,11 @@ test("SDK session, private ledger, and paired Telegram delivery", async t => {
       }
       const rows = documents.filter(doc => url.searchParams.get("connection_id") === "eq." + doc.connection_id &&
         (!url.searchParams.has("id") || url.searchParams.get("id") === "eq." + doc.id));
+      if (options.method === "DELETE") {
+        assert.equal(url.searchParams.get("connection_id"), "eq." + connection.id);
+        assert.ok(url.searchParams.has("id"));
+        for (const row of rows) documents.splice(documents.indexOf(row), 1);
+      }
       return Response.json(rows);
     }
     throw new Error("Unexpected Supabase path " + url.pathname);
@@ -154,6 +159,18 @@ test("SDK session, private ledger, and paired Telegram delivery", async t => {
   const file = { method: "POST", data: { ticket: documents[0].id } };
   assert.equal((await request("/api/telegram/file", { ...file, auth: bob })).status, 409);
   assert.equal(await (await request("/api/telegram/file", { ...file, auth: alice })).text(), "%PDF-mock");
+  await hook({ message: { ...message, message_id: 77, document } });
+  assert.equal(documents.length, 2);
+  const second = documents[1].id;
+  const remove = (auth, ticket = file.data.ticket) => request("/api/telegram/remove", {method:"POST", auth, data:{ticket}});
+  assert.equal((await remove(bob)).status, 409);
+  assert.equal((await remove(alice, "invalid")).status, 404);
+  assert.equal(documents.length, 2);
+  assert.deepEqual(await (await remove(alice)).json(), {removed:file.data.ticket});
+  assert.equal((await remove(alice)).status, 404);
+  assert.equal((await request("/api/telegram/file", {...file,auth:alice})).status, 404);
+  const remaining = await (await request("/api/telegram/status", {auth:alice})).json();
+  assert.deepEqual(remaining.files.map(f=>f.id),[second]);
   const disconnect = connectionId => request("/api/telegram/disconnect", {method:"POST", auth:alice, data:{connectionId}});
   const connect = token => request("/api/telegram/connect", {method:"POST", auth:alice, data:{token}});
   assert.equal((await disconnect("wrong-id")).status,409);

@@ -381,7 +381,9 @@ export function mountImport(root, state, saveState, onComplete, files) {
     $("#import-footer").innerHTML =
       statementInput +
       '<button type="button" class="button button-text" data-action="choose-file">Add files</button>' +
-      '<button type="button" class="button button-outline" data-action="remove-file">Remove file</button>' +
+      '<button type="button" class="button button-outline" data-action="remove-file">' +
+      (importDraft.telegramId ? "Skip for now" : "Remove file") +
+      "</button>" +
       '<button type="button" class="button button-primary" data-action="confirm-import" id="confirm-import">Import</button>';
     const peek = $("#pdf-peek");
     if (peek) {
@@ -878,11 +880,14 @@ export function mountImport(root, state, saveState, onComplete, files) {
         status.className = "preview-summary";
         status.setAttribute("role", "status");
         status.textContent =
-          "Removed file " +
+          (removed.telegramId ? "Skipped file " : "Removed file ") +
           removed.fileNumber +
           " · " +
           [removed.month, removed.name].filter(Boolean).join(" · ") +
           ". " +
+          (removed.telegramId
+            ? "Still in Telegram Inbox. Choose Remove there to clear it. "
+            : "") +
           (importBatch.length
             ? plural(importBatch.length, "file") + " left."
             : "No files left.");
