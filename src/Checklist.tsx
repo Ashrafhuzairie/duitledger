@@ -120,7 +120,7 @@ export function Checklist({
                       "fin-tag " + (r.status === "Review" ? "alert-tag" : "")
                     }
                   >
-                    {r.status}
+                    {r.status === "Verified" ? "Manually checked" : r.status}
                   </span>
                   <span aria-hidden="true">⌄</span>
                 </summary>
@@ -133,8 +133,8 @@ export function Checklist({
                         {f.statementMonth
                           ? "Statement month"
                           : "Based on transaction dates"}
-                        {f.partial ? " · Some rows skipped" : ""}
-                        {f.difference ? " · Debit mismatch" : ""}
+                        {f.partial ? " · Some rows skipped" : ""}· Totals{" "}
+                        {f.checkStatus}
                       </small>
                     </p>
                   ))}
@@ -163,7 +163,7 @@ export function Checklist({
                       {r.marked
                         ? "Undo mark"
                         : r.count
-                          ? "Mark verified"
+                          ? "Mark checked"
                           : "Not due this month"}
                     </button>
                   )}

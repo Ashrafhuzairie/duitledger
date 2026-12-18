@@ -1,3 +1,4 @@
+import { checkedHistory } from "./accuracy.js";
 import Ledger from "./ledger.js";
 
 const day = 86400000;
@@ -245,7 +246,12 @@ export function checklistItems(state) {
  * @param {string} month */
 export function statementChecklist(state, month) {
   const files = new Map(
-    state.history.filter((f) => f.importId).map((f) => [f.importId, f]),
+    checkedHistory(state)
+      .filter(({ file }) => file.importId)
+      .map(({ file, check }) => [
+        file.importId,
+        { ...file, checkStatus: check.status },
+      ]),
   );
   const items = checklistItems(state).filter(
     (item) =>
@@ -274,7 +280,7 @@ export function statementChecklist(state, month) {
   }
   return items.map(({ account: name, label, closing }) => {
     const row = activity.get(name);
-    /** @type {import("./shared").LedgerData["history"]} */
+    /** @type {(import("./shared").LedgerData["history"][number] & {checkStatus:string})[]} */
     const sources = row ? [...row.files] : [];
     const review =
       !!row?.legacy ||
@@ -282,6 +288,8 @@ export function statementChecklist(state, month) {
         (f) =>
           f.partial ||
           f.difference ||
+          f.checkStatus === "Mismatch" ||
+          f.checkStatus === "Needs review" ||
           Object.values(f.issues || {}).some((n) => n > 0),
       );
     const key = JSON.stringify([month, name]);

@@ -1,3 +1,10 @@
+import {
+  labels,
+  confidence,
+  dateWarning,
+  reconcile,
+  comparisonText,
+} from "./accuracy";
 import { filenameMonth, statementLabel } from "./statementLabel";
 import { cimbRates } from "./finance";
 import { accountFetch } from "./utils/supabase";
@@ -183,7 +190,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
         selected: new Set(),
         page: 0,
         rate: "",
-        expected: "",
+        expected: {},
         source,
         account: "",
         order: "dmy",
@@ -221,6 +228,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
         );
         if (token !== readingFile || !$("#import-dialog").open) return;
         Object.assign(draft, result);
+        draft.expected = { ...result.pdf?.totals };
         draft.detectedAccount = result.account;
         draft.account = "";
         if (draft.pdf?.statementMonth) {
@@ -331,7 +339,15 @@ export function mountImport(root, state, saveState, onComplete, files) {
       <label class="form-field">Default currency<select id="statement-currency" class="select-field"><option>MYR</option><option ${importDraft.currency === "SGD" ? "selected" : ""}>SGD</option></select></label>
       <label class="form-field">SGD → MYR override<input class="field-input" type="number" min="0.000001" max="19.999999" step="any" id="fx-rate" value="${escape(importDraft.rate)}" placeholder="Daily ECB rates"></label></div>
       <details><summary class="form-hint">How conversion works</summary><p class="form-hint">Explicit currencies and converted statement amounts take priority. SGD uses a unique confirmed CIMB rate for that day, then the latest ECB rate on or before each date (up to 7 days earlier). A manual rate applies to the whole file.</p></details>
-      <label class="form-field">Check total debits (optional)<input class="field-input" type="number" min="0" step="0.01" id="expected-debits" placeholder="Statement total in original currency" value="${escape(importDraft.expected)}"></label>`;
+      <details class="statement-check"><summary>Check statement totals · <span id="check-status"></span></summary>
+      <p class="form-hint">Check the printed totals in the original currency. Confirm any PDF values below. Use positive balances for amounts owed on a credit card. Leave missing values blank.</p>
+      <div class="check-inputs">${Object.entries(labels)
+        .map(([key, label]) => {
+          const value = importDraft.expected[key],
+            count = key === "count";
+          return `<label class="form-field">${label}${value != null && pdf?.totals?.[key] === value ? " · PDF" : ""}<input class="field-input" type="number" ${["opening", "closing"].includes(key) ? "" : 'min="0"'} step="${count ? 1 : 0.01}" id="expected-${key}" data-total="${key}" placeholder="Optional" value="${value == null ? "" : count ? value : (value / 100).toFixed(2)}"></label>`;
+        })
+        .join("")}</div></details>`;
       if (pdf?.shortYears) {
         fields +=
           '<label class="form-field">Short dates<select class="select-field" id="import-date-order"><option value="dmy">Day first (DD/MM/YY)</option><option value="ymd">Year first (YY/MM/DD)</option><option value="statement">Use statement month to infer the year</option></select></label>';
@@ -471,6 +487,8 @@ export function mountImport(root, state, saveState, onComplete, files) {
       const indexed = new Map(active.map((e) => [e.rowIndex, e]));
       report.rows = report.entries.map((e) => indexed.get(e.rowIndex) || e);
       for (const entry of report.rows) {
+        entry.predictedCategory = entry.category;
+        entry.confidence = confidence(entry, state.rules);
         const edit = item.edits.get(entry.rowIndex);
         if (edit?.category) {
           entry.category = edit.category;
@@ -484,23 +502,36 @@ export function mountImport(root, state, saveState, onComplete, files) {
           if (entry.type !== "transfer") entry.direction = entry.type;
         }
       }
+      report.parsedCount = report.entries.length + report.issues.duplicates;
       report.difference =
-        item.expected === ""
+        item.expected.debits == null ||
+        report.currencies.length !== 1 ||
+        (item.expected.currency &&
+          item.expected.currency !== report.currencies[0])
           ? null
-          : Math.round(Number(item.expected) * 100) - report.debits;
+          : item.expected.debits - report.debits;
+      report.check = reconcile(
+        {
+          ...report,
+          source: sourceName(item),
+          statementMonth: item.month,
+          expected: item.expected,
+        },
+        active,
+      );
     }
     const blocked = imports.some(
       (r) =>
+        r.item.invalidTotal ||
         r.issues.missingRates ||
         (r.item.rate && !(+r.item.rate > 0 && +r.item.rate < 20)),
     );
     const mismatch = imports.some(
       (r) =>
-        r.difference !== null &&
-        (r.difference !== 0 ||
-          r.currencies.length !== 1 ||
-          r.issues.invalid ||
-          r.issues.foreign),
+        r.check.status === "Mismatch" ||
+        r.check.dates ||
+        (Object.values(r.item.expected).some((v) => v != null) &&
+          r.check.status === "Needs review"),
     );
     const years = [
       ...new Set(matched.map((entry) => entry.date.slice(0, 4))),
@@ -527,6 +558,8 @@ export function mountImport(root, state, saveState, onComplete, files) {
     const confirm = $("#confirm-import");
     const batch = calculateBatch();
     const current = batch.imports.find((record) => record.item === importDraft);
+    if ($("#check-status"))
+      $("#check-status").textContent = current?.check.status || "Unverified";
     const total = batch.entries.length;
     for (const [index, item] of importBatch.entries()) {
       const rec = batch.imports.find((r) => r.item === item);
@@ -557,8 +590,8 @@ export function mountImport(root, state, saveState, onComplete, files) {
             ? " · setup needed"
             : rec.issues.missingRates
               ? " · check FX"
-              : rec.difference
-                ? " · check total"
+              : ["Mismatch", "Needs review"].includes(rec.check.status)
+                ? " · " + rec.check.status
                 : " · " + rec.count + " new");
     }
     const skipped = importBatch.length - batch.imports.length;
@@ -606,15 +639,17 @@ export function mountImport(root, state, saveState, onComplete, files) {
       $("#import-batch-summary").insertAdjacentHTML(
         "beforeend",
         '<p class="error-text">' +
-          (loading.size
-            ? "Loading historical rates…"
-            : "SGD conversion incomplete. Check the dates or enter a valid bank rate for each affected file.") +
+          (batch.imports.some((r) => r.item.invalidTotal)
+            ? "Check statement totals. Use whole counts and up to two decimal places."
+            : loading.size
+              ? "Loading historical rates…"
+              : "SGD conversion incomplete. Check the dates or enter a valid bank rate for each affected file.") +
           "</p>",
       );
     if (batch.mismatch)
       $("#import-batch-summary").insertAdjacentHTML(
         "beforeend",
-        '<label class="check-field"><input type="checkbox" id="check-total">I reviewed the unmatched statement totals.</label>',
+        '<label class="check-field"><input type="checkbox" id="check-total">I checked the flagged statements, dates and differences.</label>',
       );
     confirm.dataset.ready = total && !batch.blocked ? "yes" : "no";
     confirm.disabled =
@@ -683,20 +718,14 @@ export function mountImport(root, state, saveState, onComplete, files) {
     const pages = Math.ceil(rows.length / 20);
     item.page = Math.max(0, Math.min(item.page, pages - 1));
     const currency = currencies.length === 1 ? escape(currencies[0]) : "";
-    const check = currency
-      ? `<small>Parsed debits ${currency} ${(report.debits / 100).toFixed(2)} · Credits ${currency} ${(report.credits / 100).toFixed(2)} before exclusions and duplicate removal</small>`
-      : "";
-    const status =
-      difference === null
-        ? ""
-        : !currency || issues.invalid || issues.foreign
-          ? "Cannot reconcile mixed currencies or skipped rows."
-          : difference === 0
-            ? "Statement debits match."
-            : "Debit difference " +
-              currency +
-              " " +
-              (difference / 100).toFixed(2);
+    const check = `<div class="statement-check"><strong>${report.check.status} · Statement / parsed ${currency}</strong><small>Before exclusions and duplicate removal. Verification requires both totals and a transaction count.</small>
+    ${report.check.comparisons
+      .filter(
+        (c) => c.key !== "closing" || c.reference != null || c.value != null,
+      )
+      .map((c) => "<small>" + escape(comparisonText(c, currency)) + "</small>")
+      .join("")}
+    <small>${escape(report.check.warnings.join(" · "))}</small></div>`;
     const skippedRows = skipped.length
       ? `<details><summary>Skipped rows (${skipped.length})</summary>${skipped.map(([n, reason]) => `<p class="form-hint">Row ${n + 1} · ${reason} · ${escape(item.table.rows[n][item.columns.date])}</p>`).join("")}</details>`
       : "";
@@ -708,7 +737,6 @@ export function mountImport(root, state, saveState, onComplete, files) {
       : "";
     return (
       check +
-      `<strong>${status}</strong>` +
       skippedRows +
       (item.edits.size
         ? '<button class="button button-text" data-action="reset-edits">Reset row edits for this file</button>'
@@ -720,6 +748,7 @@ export function mountImport(root, state, saveState, onComplete, files) {
           const i = e.rowIndex;
           return `<article class="review-entry">
       <label class="check-field"><input type="checkbox" data-pick="${i}" ${item.selected.has(i) ? "checked" : ""}><b>${escape(e.merchant)}</b> <strong>${e.type === "income" ? "+" : e.type === "expense" ? "−" : ""}${money(e.cents)}</strong></label>
+      <small>${e.categoryReviewed ? "Category reviewed" : e.confidence + " category confidence"}${dateWarning(e.date, item.month) ? " · " + dateWarning(e.date, item.month) : ""}</small>
       ${e.sgd ? `<small>SGD ${(e.sgd / 100).toFixed(2)} × ${Number(e.rate.toFixed(6))} · ${e.rateSource} ${e.rateDate}</small>` : ""}
       <div class="form-pair"><input type="date" class="field-input" data-date="${i}" aria-label="Transaction date" value="${e.date}">
       <select class="select-field" aria-label="Category" data-cat="${i}">${categoryOptions(e.category)}</select></div>
@@ -777,6 +806,8 @@ export function mountImport(root, state, saveState, onComplete, files) {
               ),
               issues: record.issues,
               difference: record.difference,
+              expected: record.item.expected,
+              parsedCount: record.parsedCount,
               debits: record.debits,
               credits: record.credits,
               currencies: record.currencies,
@@ -949,8 +980,25 @@ export function mountImport(root, state, saveState, onComplete, files) {
       draft.rate = target.value;
       showImportResult();
     }
-    if (target.id === "expected-debits") {
-      draft.expected = target.value;
+    if (target.dataset.total) {
+      const key = target.dataset.total;
+      const value = Math.round(
+        target.valueAsNumber * (key === "count" ? 1 : 100),
+      );
+      if (!target.value) delete draft.expected[key];
+      else if (Number.isSafeInteger(value)) draft.expected[key] = value;
+      draft.invalidTotal = Array.from(
+        root.querySelectorAll("[data-total]"),
+      ).some(
+        (input) =>
+          !input.validity.valid ||
+          (input.value &&
+            !Number.isSafeInteger(Math.round(input.valueAsNumber * 100))),
+      );
+      if (!Object.keys(labels).some((k) => draft.expected[k] != null))
+        delete draft.expected.currency;
+      target.parentElement.firstChild.textContent = labels[key];
+
       showImportResult();
     }
     if (target.id === "import-file") selectFiles(target.files);

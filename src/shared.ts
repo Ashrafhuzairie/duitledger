@@ -11,6 +11,8 @@ export type Entry = {
   incomeSource?: string;
   manual?: boolean;
   categoryReviewed?: boolean;
+  predictedCategory?: string;
+  confidence?: string;
   importId?: string;
   source?: string;
   sgd?: number;
@@ -48,6 +50,15 @@ export type LedgerData = {
     currencies?: string[];
     issues?: Record<string, number>;
     difference?: number | null;
+    parsedCount?: number;
+    expected?: {
+      debits?: number;
+      credits?: number;
+      count?: number;
+      opening?: number;
+      closing?: number;
+      currency?: string;
+    };
   }[];
   rules: Record<string, string>;
   statementChecks?: Record<string, string>;

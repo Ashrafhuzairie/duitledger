@@ -31,6 +31,25 @@ const topics = {
         </>,
       ],
       [
+        "Check your totals",
+        <>
+          Open <b>Check statement totals</b> and compare the values with your
+          bank’s printed summary. Enter any missing debit, credit and
+          transaction totals, including zeros. Use the original currency. You
+          can also do this later in <b>Imports → Import history</b>. A match
+          checks aggregate values. Two row errors can cancel each other out.
+        </>,
+      ],
+      [
+        "Measure category accuracy",
+        <>
+          In <b>Imports → Accuracy &amp; reconciliation</b>, select a month and
+          choose <b>All unchecked</b>. Confirm correct categories and edit
+          mistakes. Review a complete month for a representative score. Save a
+          merchant rule when the same category should apply in future.
+        </>,
+      ],
+      [
         "Save the transactions",
         <>
           Review skipped rows and transfers. Select <b>Import</b> with the

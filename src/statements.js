@@ -1,3 +1,4 @@
+import {extractTotals} from "./accuracy.js";
 import ledger from "./ledger.js";
 
 const Statements = (() => {
@@ -278,7 +279,7 @@ const Statements = (() => {
       if (Math.abs(delta) === ledger.readMoney(current.amount).cents) current.type = delta < 0 ? "Debit" : "Credit";
     }
     const shortYears = rows.some(row => shortYear.test(row.date));
-    return { rows, statementMonth, unreadable, shortYears, needsMonth: rows.some(row => !ledger.readDate(row.date)) };
+    return { rows, totals: extractTotals(lines), statementMonth, unreadable, shortYears, needsMonth: rows.some(row => !ledger.readDate(row.date)) };
   }
 
   function pdfTable(pdf, month, order = "dmy") {
