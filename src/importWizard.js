@@ -1,3 +1,4 @@
+import { statementLabel } from "./statementLabel";
 import { cimbRates } from "./finance";
 import { accountFetch } from "./utils/supabase";
 import Ledger from "./ledger";
@@ -203,10 +204,17 @@ export function mountImport(root, state, saveState, onComplete, files) {
           throw new Error(
             "This exact statement is already in the ledger or batch. Remove it here, or undo its previous import first.",
           );
-        const result = await Statements.read(file, (incorrect) => {
-          if (token !== readingFile) return Promise.resolve(null);
-          return askStatementPassword(name, incorrect);
-        });
+        const result = await Statements.read(
+          file,
+          (incorrect) => {
+            if (token !== readingFile) return Promise.resolve(null);
+            return askStatementPassword(
+              importBatch.length + 1 + " · " + name,
+              incorrect,
+            );
+          },
+          true,
+        );
         if (token !== readingFile || !$("#import-dialog").open) return;
         Object.assign(draft, result);
         draft.detectedAccount = result.account;
@@ -356,6 +364,10 @@ export function mountImport(root, state, saveState, onComplete, files) {
     $("#import-body").innerHTML =
       '<div class="form-grid"><div id="import-batch-summary" class="import-batch-summary" aria-live="polite"></div>' +
       statementPicker +
+      '<div id="file-identity" class="form-hint"></div>' +
+      (importDraft.preview
+        ? '<details id="pdf-peek"><summary>Preview PDF · Page 1</summary><p class="form-hint">Available only during review. The PDF is not saved to your ledger.</p><canvas aria-label="First page"></canvas></details>'
+        : "") +
       fields +
       '<div id="import-preview-result" class="form-grid" aria-live="polite"></div>' +
       '<div id="import-error" class="error-text" role="status" hidden></div></div>';
@@ -364,6 +376,29 @@ export function mountImport(root, state, saveState, onComplete, files) {
       '<button type="button" class="button button-text" data-action="choose-file">Add files</button>' +
       '<button type="button" class="button button-outline" data-action="remove-file">Remove file</button>' +
       '<button type="button" class="button button-primary" data-action="confirm-import" id="confirm-import">Import</button>';
+    const peek = $("#pdf-peek");
+    if (peek) {
+      const blob = importDraft.preview;
+      peek.ontoggle = async () => {
+        const canvas = peek.querySelector("canvas");
+        if (!peek.open) {
+          canvas.width = canvas.height = 0;
+          return;
+        }
+        try {
+          const image = await createImageBitmap(blob);
+          if (peek.isConnected && peek.open) {
+            canvas.width = image.width;
+            canvas.height = image.height;
+            canvas.getContext("2d").drawImage(image, 0, 0);
+          }
+          image.close();
+        } catch {
+          peek.textContent =
+            "Page preview unavailable. Review the transaction rows below.";
+        }
+      };
+    }
     if ($("#import-date-order"))
       $("#import-date-order").value = importDraft.order;
     if ($("#import-sign")) $("#import-sign").value = defaultSign(importDraft);
@@ -486,7 +521,25 @@ export function mountImport(root, state, saveState, onComplete, files) {
     const total = batch.entries.length;
     for (const [index, item] of importBatch.entries()) {
       const rec = batch.imports.find((r) => r.item === item);
+      const { title, span } = statementLabel(
+        item.month,
+        rec?.rows || [],
+        statementAccount(item) || sourceName(item),
+      );
+      if (item === importDraft)
+        $("#file-identity").textContent = [
+          title,
+          item.name,
+          item.month && span && "Activity " + span,
+        ]
+          .filter(Boolean)
+          .join(" · ");
       $("#review-file").options[index].textContent =
+        index +
+        1 +
+        " · " +
+        title +
+        " · " +
         item.name +
         (item.error
           ? " · unavailable"

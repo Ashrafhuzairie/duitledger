@@ -471,3 +471,17 @@
     padding: 8px;
   }
 }
+#pdf-peek canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 8px;
+}
+#file-identity {
+  overflow-wrap: anywhere;
+}
+#review-file {
+  min-width: 0;
+  width: 100%;
+  text-overflow: ellipsis;
+}

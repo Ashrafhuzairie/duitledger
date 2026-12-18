@@ -1,3 +1,4 @@
+import { statementLabel } from "./statementLabel";
 import { useState } from "react";
 import { gaps, undoImport } from "./finance";
 import { type LedgerData, type Save, plural, money } from "./shared";
@@ -5,13 +6,23 @@ import { type LedgerData, type Save, plural, money } from "./shared";
 export function History({ state, save }: { state: LedgerData; save: Save }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const grouped = new Map<string, LedgerData["entries"]>();
+  for (const entry of state.entries) {
+    if (!entry.importId) continue;
+    if (!grouped.has(entry.importId)) grouped.set(entry.importId, []);
+    grouped.get(entry.importId)!.push(entry);
+  }
+  const history = state.history.map((b) => {
+    const rows = b.importId ? grouped.get(b.importId) || [] : [];
+    return { ...b, rows, ...statementLabel(b.statementMonth, rows, b.source) };
+  });
   const missing = gaps(state.entries);
   async function undo(id: string, batch = false) {
     if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const selected = state.history.filter((b) =>
+      const selected = history.filter((b) =>
         batch ? b.batchId === id : b.importId === id,
       );
       if (!selected.length || !id) return;
@@ -21,7 +32,7 @@ export function History({ state, save }: { state: LedgerData; save: Save }) {
           "Remove all " +
             selected.reduce((sum, b) => sum + b.count, 0) +
             " transactions from these files, including later edits? Linked transfers will be unpaired.\n" +
-            selected.map((b) => b.name).join("\n"),
+            selected.map((b) => b.title + " · " + b.name).join("\n"),
         )
       )
         return;
@@ -54,13 +65,23 @@ export function History({ state, save }: { state: LedgerData; save: Save }) {
       )}
       {error && <p role="alert">{error}</p>}
       {!state.history.length && <p>Your completed imports will appear here.</p>}
-      {state.history.map((b, i) => (
+      {!!history.length && (
+        <p>
+          Expand a file to preview saved transactions. Activity dates cover the
+          saved rows. Original files are not stored.
+        </p>
+      )}
+      {history.map((b, i) => (
         <details className="batch" key={b.importId || i}>
           <summary>
-            {b.name} · {plural(b.count, "transaction")}
+            {b.title}
+            <small>
+              {b.name} · {plural(b.count, "transaction")} · Imported {b.date}
+            </small>
           </summary>
           <small>
-            {b.date} · {b.source}
+            {b.source}
+            {b.span && " · Activity " + b.span}
           </small>
           {b.batchId &&
             state.history.filter((h) => h.batchId === b.batchId).length > 1 && (
@@ -75,7 +96,7 @@ export function History({ state, save }: { state: LedgerData; save: Save }) {
               </button>
             )}
           {b.importId ? (
-            <Batch state={state} batch={b} busy={busy} undo={undo} />
+            <Batch rows={b.rows} batch={b} busy={busy} undo={undo} />
           ) : (
             <p>
               Legacy import. Individual transactions can be edited in
@@ -88,19 +109,19 @@ export function History({ state, save }: { state: LedgerData; save: Save }) {
   );
 }
 function Batch({
-  state,
+  rows,
   batch: b,
   busy,
   undo,
 }: {
-  state: LedgerData;
+  rows: LedgerData["entries"];
   batch: LedgerData["history"][number];
   busy: boolean;
   undo: (id: string) => void;
 }) {
   const [confirm, setConfirm] = useState(false);
   const [limit, setLimit] = useState(25);
-  const rows = state.entries.filter((e) => e.importId === b.importId);
+
   return (
     <>
       {b.currencies?.length === 1 && (

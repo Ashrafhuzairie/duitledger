@@ -61,7 +61,25 @@ const Statements = (() => {
     });
   }
 
-  async function read(file, askPassword) {
+  // Keep a bounded, local first-page image only for the active review.
+  async function firstPagePreview(doc) {
+    const canvas = document.createElement("canvas");
+    try {
+      const page = await doc.getPage(1);
+      const size = page.getViewport({scale: 1});
+      const viewport = page.getViewport({scale: 1440 / Math.max(size.width, size.height)});
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({canvasContext: canvas.getContext("2d"), viewport}).promise;
+      return await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.86));
+    } catch {
+      return null;
+    } finally {
+      canvas.width = canvas.height = 0;
+    }
+  }
+
+  async function read(file, askPassword, preview = false) {
     if (file.size > 20 * 1024 * 1024) throw new Error("This file is larger than 20 MB. Try exporting a shorter period.");
     const bytes = new Uint8Array(await file.arrayBuffer());
     if(bytes.byteLength > 20 * 1024 * 1024) throw new Error("This file is larger than 20 MB.");
@@ -103,7 +121,7 @@ const Statements = (() => {
         const identified = identifySource(file.name, headerText);
         const parsed = extractPdfRows(lines, identified.kind);
         if (!parsed.rows.length) throw new Error("No transaction table was recognised in this PDF. Try the original digital statement or a CSV export.");
-        return { currency:/\bSGD\b/i.test(headerText) && !/\bMYR\b/i.test(headerText)?"SGD":"", pdf: parsed, detected: identified.kind, account: identified.account, format: "PDF" };
+        return { preview: preview ? await firstPagePreview(doc) : null, currency:/\bSGD\b/i.test(headerText) && !/\bMYR\b/i.test(headerText)?"SGD":"", pdf: parsed, detected: identified.kind, account: identified.account, format: "PDF" };
       } finally {
         await task.destroy().catch(() => {});
       }
